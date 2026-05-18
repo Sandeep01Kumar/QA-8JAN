@@ -20,6 +20,12 @@
  *   FULL request context (`origin`, `method`, `path`, `ip`, `userAgent`),
  *   the configured `allowedOrigins`, and an ISO-8601 `timestamp` for the
  *   security audit trail (AAP §0.5.1.7 + §0.10.4 "full request context").
+ *   The rejection Error carries `statusCode: 403`, `status: 403`, and
+ *   `code: 'CORS_ORIGIN_NOT_ALLOWED'`, so the centralized `errorHandler`
+ *   surfaces the response as **HTTP 403 Forbidden** — the AAP-required
+ *   403-equivalent client rejection. Without these properties, the error
+ *   handler would default the response to HTTP 500, mis-classifying an
+ *   expected policy denial as an internal server fault.
  *
  * Logging contract:
  * - Implemented using the `cors` library's request-aware delegate pattern —
@@ -255,7 +261,24 @@ const createCors = (config) => {
     // The `cors` middleware does NOT emit `Access-Control-Allow-Origin`
     // for this request; downstream the project `errorHandler` middleware
     // returns a structured JSON error envelope.
-    return callback(new Error(`CORS: origin '${origin}' is not allowed`));
+    //
+    // Attach explicit client-error metadata so `src/middleware/errorHandler.js`
+    // (which reads `err.statusCode || err.status || 500`) surfaces this as
+    // an HTTP 403 — the AAP-required "403-equivalent client rejection" for
+    // a disallowed CORS origin. Without these properties, errorHandler would
+    // default to HTTP 500, mis-classifying an expected policy denial as a
+    // server fault and polluting server-error monitoring/alerting.
+    //
+    // Property assignment matches the 404 handler pattern in `src/app.js`
+    // (which sets `error.statusCode = 404` before calling `next(error)`).
+    // The additional `code` discriminator allows log-search and client
+    // handlers to programmatically distinguish CORS denials from other
+    // forbidden responses.
+    const error = new Error(`CORS: origin '${origin}' is not allowed`);
+    error.statusCode = 403;
+    error.status = 403;
+    error.code = 'CORS_ORIGIN_NOT_ALLOWED';
+    return callback(error);
   };
 
   // Construct the actual cors middleware with the delegate. The cors

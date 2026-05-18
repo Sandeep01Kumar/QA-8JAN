@@ -26,7 +26,7 @@
  *     "status": 400,
  *     "message": "Validation failed",
  *     "errors": [
- *       { "field": "id", "location": "params", "value": "abc", "message": "id must be a positive integer" }
+ *       { "field": "id", "location": "params", "message": "id must be a positive integer" }
  *     ]
  *   }
  *
@@ -34,10 +34,24 @@
  * - Implements OWASP A03:2021 (Injection) mitigation by validating and
  *   normalizing input before it reaches route handlers and downstream systems.
  * - Emits Winston warn-level audit-trail logs for every validation failure
- *   (AAP §0.10.4 "audit trail" requirement). The structured log records the
- *   rejected payload so SOC analysts can reconstruct attempted exploits.
+ *   (AAP §0.10.4 "audit trail" requirement). The structured log records
+ *   field/location/message metadata so SOC analysts can identify the failed
+ *   validation rule WITHOUT capturing the rejected raw input value.
  * - Standardizes the 4xx error envelope so client-side handling is uniform
  *   across all validation-failed endpoints.
+ *
+ * Sensitive-data handling (AAP §0.10.4 "NO PII, passwords, tokens, or
+ * secrets emitted in any log message"):
+ * - The rejected raw input `value` is INTENTIONALLY omitted from BOTH the
+ *   client response payload AND the Winston log entry. This is a deliberate,
+ *   defense-in-depth choice: the same `handleValidationErrors` middleware
+ *   is reusable on any future route, so the failure path may eventually
+ *   process fields containing credentials, tokens, PII, or other sensitive
+ *   material. Reflecting the rejected value back to the client (or persisting
+ *   it to log storage) would be a sensitive-data exposure vector if validators
+ *   are later applied to such fields. The `field` + `location` + `message`
+ *   triple is sufficient for clients to identify and re-submit the corrected
+ *   input and for operators to identify the failed rule from logs.
  *
  * @module middleware/validators
  * @requires express-validator
@@ -78,6 +92,13 @@ const logger = require('../utils/logger');
  *   an empty result and `next()` is called — i.e., this middleware is a
  *   safe no-op in the absence of chains.
  *
+ * Sensitive-data handling (AAP §0.10.4):
+ * - The normalized error payload contains `field`, `location`, and `message`
+ *   only. The rejected raw input `value` is intentionally OMITTED from both
+ *   the Winston warn log and the client response. This protects against
+ *   inadvertent PII/credential/token reflection when this middleware is
+ *   later adopted by routes that validate sensitive fields.
+ *
  * @param {express.Request} req - Express request object
  * @param {express.Response} res - Express response object
  * @param {express.NextFunction} next - Express next function
@@ -104,10 +125,22 @@ const handleValidationErrors = (req, res, next) => {
   // ValidationError objects expose `.path` (the field name) in v7+; older
   // releases (v6) exposed `.param`. We read both for forward/backward
   // compatibility so the response envelope remains stable across upgrades.
+  //
+  // CRITICAL — sensitive-data handling (AAP §0.10.4):
+  //   The rejected raw input `e.value` is INTENTIONALLY OMITTED from the
+  //   normalized payload. This middleware is reusable on any future route,
+  //   including ones that may eventually validate credentials, tokens, PII,
+  //   or other sensitive material. Reflecting the rejected value back to
+  //   the client (or persisting it to log storage via the warn entry below)
+  //   would be a sensitive-data exposure vector under such future adoption.
+  //   The `field` + `location` + `message` triple is sufficient for clients
+  //   to identify and re-submit the corrected input and for operators to
+  //   identify the failed rule from logs. If field-specific value exposure
+  //   is ever required, introduce an explicit per-field allow-list of
+  //   non-sensitive fields rather than re-enabling unconditional reflection.
   const errorList = errors.array().map((e) => ({
     field: e.path || e.param,
     location: e.location,
-    value: e.value,
     message: e.msg
   }));
 

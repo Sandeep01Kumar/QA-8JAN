@@ -319,7 +319,7 @@ The application implements a defense-in-depth security posture across seven cont
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Limits referrer leakage on cross-origin navigation |
 | `X-Frame-Options` | `DENY` (frameguard) | Blocks clickjacking via `<iframe>` embedding |
 | `X-Content-Type-Options` | `nosniff` | Prevents MIME-type sniffing |
-| `Permitted-Cross-Domain-Policies` | `none` | Blocks legacy Adobe cross-domain policy probes |
+| `X-Permitted-Cross-Domain-Policies` | `none` | Blocks legacy Adobe cross-domain policy probes |
 
 When `CSP_REPORT_URI` is set in the environment, an additional `report-uri` directive is appended to the CSP so browsers send violation reports to that endpoint.
 

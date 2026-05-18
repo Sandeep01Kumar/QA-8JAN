@@ -55,6 +55,92 @@ function parseCsv(envValue) {
 }
 
 /**
+ * Strictly parses an environment variable as a positive integer.
+ *
+ * Behavior (fail-fast, AAP §0.5.1.3):
+ * - When `envValue` is `undefined`, `null`, or whitespace-only / empty string,
+ *   returns `defaultValue`. This permits operators to opt into the documented
+ *   baseline without setting the env var.
+ * - Otherwise, parses the value via `Number(...)` (stricter than `parseInt`;
+ *   rejects values like `'12abc'` that `parseInt` would otherwise accept as
+ *   `12`) and validates `Number.isInteger(parsed) && parsed > 0`.
+ * - Throws an `Error` for any of: `NaN`, `Infinity`, `-Infinity`, zero,
+ *   negative numbers, non-integer floats (e.g., `'3.14'`), or non-numeric
+ *   strings. The error message names the offending env var and value so the
+ *   startup failure is immediately diagnosable in operator logs.
+ *
+ * Replaces the previous `parseInt(envValue, 10) || defaultValue` pattern that
+ * silently coerced malformed inputs (`'abc'`, `'0'`, `'-5'`) into the default
+ * value, masking deployment misconfiguration and weakening the fail-fast
+ * posture of the rate-limit security control.
+ *
+ * @param {string|undefined|null} envValue - Raw env var value (typeof string or undefined)
+ * @param {number} defaultValue - Default applied ONLY when env var is unset/empty
+ * @param {string} varName - Env var name used in the error message
+ * @returns {number} The validated positive integer
+ * @throws {Error} If `envValue` is set but does not parse to a positive integer
+ *
+ * @example
+ * // env unset → returns default
+ * parsePositiveInteger(undefined, 900000, 'RATE_LIMIT_WINDOW_MS') // 900000
+ *
+ * @example
+ * // env empty / whitespace → returns default
+ * parsePositiveInteger('', 100, 'RATE_LIMIT_MAX_REQUESTS') // 100
+ * parsePositiveInteger('  ', 100, 'RATE_LIMIT_MAX_REQUESTS') // 100
+ *
+ * @example
+ * // env valid → returns parsed integer
+ * parsePositiveInteger('60000', 900000, 'RATE_LIMIT_WINDOW_MS') // 60000
+ *
+ * @example
+ * // env malformed → throws
+ * parsePositiveInteger('abc', 100, 'RATE_LIMIT_MAX_REQUESTS')      // throws
+ * parsePositiveInteger('0', 100, 'RATE_LIMIT_MAX_REQUESTS')        // throws (not > 0)
+ * parsePositiveInteger('-5', 100, 'RATE_LIMIT_MAX_REQUESTS')       // throws (not > 0)
+ * parsePositiveInteger('3.14', 100, 'RATE_LIMIT_MAX_REQUESTS')     // throws (not integer)
+ * parsePositiveInteger('Infinity', 100, 'RATE_LIMIT_MAX_REQUESTS') // throws (not integer)
+ * parsePositiveInteger('12abc', 100, 'RATE_LIMIT_MAX_REQUESTS')    // throws (Number('12abc')===NaN)
+ */
+function parsePositiveInteger(envValue, defaultValue, varName) {
+  // Unset / null → use default. This is the ONLY path that triggers the
+  // documented baseline; every other path must either return a strictly
+  // validated positive integer or throw a startup-fatal error.
+  if (envValue === undefined || envValue === null) {
+    return defaultValue;
+  }
+
+  // Coerce to string and trim. Treats whitespace-only as empty so that an
+  // operator setting `RATE_LIMIT_WINDOW_MS=" "` does not silently load a
+  // default — but a deliberately empty/unset env var still does.
+  const trimmed = String(envValue).trim();
+  if (trimmed === '') {
+    return defaultValue;
+  }
+
+  // Number() is stricter than parseInt:
+  //   parseInt('12abc', 10) === 12          (truncates at first non-digit; BAD)
+  //   Number('12abc')       === NaN         (fails fast; GOOD)
+  //   Number('3.14')        === 3.14        (preserves fractional; rejected below)
+  //   Number('Infinity')    === Infinity    (preserved; rejected below)
+  //   Number('0')           === 0           (rejected below as not > 0)
+  //   Number('-5')          === -5          (rejected below as not > 0)
+  const parsed = Number(trimmed);
+
+  // Number.isInteger rejects NaN, +/-Infinity, and non-integer floats.
+  // The additional `parsed > 0` guard rejects 0 and negative integers.
+  // Together these enforce the AAP §0.5.1.3 contract: positive integers only.
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(
+      `Invalid ${varName}: "${envValue}". ` +
+      'Must be a positive integer (no decimals, no zero, no negative values).'
+    );
+  }
+
+  return parsed;
+}
+
+/**
  * Validates the configuration object and logs warnings or throws errors
  * for invalid or missing configuration values.
  * 
@@ -129,20 +215,23 @@ function validateConfig(configObj) {
     }
   }
 
-  // ===== NEW (AAP §0.5.1.3): Validate rate-limit thresholds are sensible =====
-  // The defaults applied by the `|| <fallback>` short-circuit in the config
-  // literal already guarantee positive integers for unset / zero-valued envs.
-  // These guards additionally catch negative integers, NaN (from non-numeric
-  // strings like RATE_LIMIT_WINDOW_MS="abc"), and Infinity, producing a clear
-  // startup error rather than silently misbehaving rate-limit windows.
+  // ===== AAP §0.5.1.3: Defense-in-depth rate-limit threshold validation =====
+  // PRIMARY validation now happens at config-construction time via
+  // `parsePositiveInteger()`, which throws for malformed inputs (NaN, 0,
+  // negative, non-integer floats, Infinity, non-numeric strings) BEFORE this
+  // check runs. The guards below are intentionally retained as a final
+  // safety net so the config-immutability contract is enforced even if a
+  // future refactor bypasses the helper (e.g., assignment of `Number.NaN`
+  // by tests or a faulty migration). They never fire under the normal
+  // boot path because the helper has already thrown for the invalid case.
   if (configObj.rateLimit) {
-    if (!Number.isFinite(configObj.rateLimit.windowMs) || configObj.rateLimit.windowMs <= 0) {
+    if (!Number.isInteger(configObj.rateLimit.windowMs) || configObj.rateLimit.windowMs <= 0) {
       throw new Error(
         `Invalid RATE_LIMIT_WINDOW_MS: "${process.env.RATE_LIMIT_WINDOW_MS}". ` +
         'Must be a positive integer (milliseconds).'
       );
     }
-    if (!Number.isFinite(configObj.rateLimit.maxRequests) || configObj.rateLimit.maxRequests <= 0) {
+    if (!Number.isInteger(configObj.rateLimit.maxRequests) || configObj.rateLimit.maxRequests <= 0) {
       throw new Error(
         `Invalid RATE_LIMIT_MAX_REQUESTS: "${process.env.RATE_LIMIT_MAX_REQUESTS}". ` +
         'Must be a positive integer.'
@@ -243,19 +332,40 @@ const config = {
    * Rate-limit configuration (AAP §0.5.1.3).
    * Consumed by src/middleware/rateLimiter.js. Per OWASP API Security Top 10
    * guidance, the defaults are a 15-minute sliding window with 100 req/IP.
+   *
+   * Parsing semantics (fail-fast per AAP §0.5.1.3):
+   *   - Unset / empty env var → documented default (900000 / 100)
+   *   - Valid positive integer → that integer
+   *   - Anything else (NaN, 0, negative, non-integer, Infinity) → THROWS at
+   *     module load, preventing the application from booting with a silently
+   *     mis-configured rate-limit threshold.
+   *
+   * `parsePositiveInteger()` replaces the previous `parseInt(..., 10) || default`
+   * pattern that masked malformed inputs by silently falling back to the
+   * default (e.g., `RATE_LIMIT_MAX_REQUESTS=abc` previously booted with 100).
    */
   rateLimit: {
     /**
      * Sliding-window duration in milliseconds.
      * Default: 900000 ms (15 minutes).
+     * Throws at startup for malformed / zero / negative values.
      */
-    windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 900000,
+    windowMs: parsePositiveInteger(
+      process.env.RATE_LIMIT_WINDOW_MS,
+      900000,
+      'RATE_LIMIT_WINDOW_MS'
+    ),
 
     /**
      * Maximum requests permitted per IP per window.
      * Default: 100.
+     * Throws at startup for malformed / zero / negative values.
      */
-    maxRequests: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 100
+    maxRequests: parsePositiveInteger(
+      process.env.RATE_LIMIT_MAX_REQUESTS,
+      100,
+      'RATE_LIMIT_MAX_REQUESTS'
+    )
   },
 
   /**

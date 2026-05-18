@@ -331,7 +331,7 @@ When `CSP_REPORT_URI` is set in the environment, an additional `report-uri` dire
 - **Allowed methods**: `['GET', 'HEAD', 'OPTIONS']` — matches the read-only API surface
 - **Credentials**: `false` — no cookies or auth headers are reflected
 - **Preflight cache**: `maxAge: 600` (10 minutes)
-- **Logging**: Origin rejections are emitted via Winston at `warn` level with full request context (origin, method, path, ip)
+- **Logging**: Origin rejections are emitted via Winston at `warn` level with full request context (`origin`, `method`, `path`, `ip`, `userAgent`), the configured `allowedOrigins`, and an ISO-8601 `timestamp`
 - **Non-CORS requests**: Requests with no `Origin` header (e.g., `curl`, server-to-server, health probes) are permitted
 
 ### Rate Limiting

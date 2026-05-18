@@ -16,9 +16,19 @@
  * - Requests whose `Origin` header value appears in
  *   `config.cors.allowedOrigins` are PERMITTED.
  * - All other origins are REJECTED via the `cors` library's error callback,
- *   AND a structured Winston `warn` log entry is emitted including the
- *   rejected origin, the configured allow-list, and an ISO-8601 timestamp
- *   (security audit trail per AAP §0.10.4).
+ *   AND a structured Winston `warn` log entry is emitted carrying the
+ *   FULL request context (`origin`, `method`, `path`, `ip`, `userAgent`),
+ *   the configured `allowedOrigins`, and an ISO-8601 `timestamp` for the
+ *   security audit trail (AAP §0.5.1.7 + §0.10.4 "full request context").
+ *
+ * Logging contract:
+ * - Implemented using the `cors` library's request-aware delegate pattern —
+ *   `cors((req, callback) => callback(null, options))` — rather than the
+ *   simpler `{ origin: (origin, callback) => ... }` option. The delegate
+ *   pattern grants the rejection branch access to the full `req` object so
+ *   the audit log can include `req.method`, `req.path`, `req.ip`, and
+ *   `req.get('User-Agent')` — the canonical "full request context" required
+ *   by AAP §0.10.4 and matched in `src/middleware/rateLimiter.js`.
  *
  * Configuration:
  * - `config.cors.allowedOrigins` — `string[]` of permitted origins (parsed
@@ -57,13 +67,79 @@ const cors = require('cors');
 const logger = require('../utils/logger');
 
 /**
+ * Pre-built CORS options applied to ALLOWED requests (no-Origin and
+ * allow-listed Origin branches). Captured at module load so the delegate
+ * does not allocate a fresh options object on every request.
+ *
+ * `origin: true` instructs the `cors` library to reflect the request's
+ * `Origin` header back as the value of `Access-Control-Allow-Origin` —
+ * this is the standard "allow this specific origin" pattern (rather than
+ * the wildcard `*` that the previous unconfigured `cors()` call emitted).
+ *
+ * Together with the constant `methods`, `credentials`, `maxAge`, and
+ * `optionsSuccessStatus` fields, this object encodes the entire policy
+ * for an allowed request. The `cors` library does not mutate the options
+ * argument, so a single shared object is safe across concurrent requests.
+ *
+ * @type {Object}
+ * @constant
+ */
+const ALLOWED_CORS_OPTIONS = {
+  /**
+   * Reflect the request's `Origin` header back as
+   * `Access-Control-Allow-Origin`. Combined with the delegate logic below,
+   * only no-Origin / allow-listed-Origin requests ever reach this option,
+   * so the reflection is bounded to trusted origins.
+   */
+  origin: true,
+
+  /**
+   * Permitted HTTP methods. Matches the current read-only API surface
+   * (`GET /`, `GET /health`, `GET /health/ready`). Restricting to
+   * `GET`, `HEAD`, `OPTIONS` follows the principle of least privilege
+   * per AAP §0.10.4. When/if write endpoints (`POST`, `PUT`, `PATCH`,
+   * `DELETE`) are added to the API, this list must be expanded
+   * deliberately rather than left wide-open.
+   */
+  methods: ['GET', 'HEAD', 'OPTIONS'],
+
+  /**
+   * Credentials disabled. The current API has no authenticated session
+   * state, so `Access-Control-Allow-Credentials: true` MUST NOT be emitted.
+   * If/when authentication is added in a future change, this flag must
+   * be reviewed alongside CSRF mitigation strategy (AAP §0.9.2).
+   */
+  credentials: false,
+
+  /**
+   * Preflight cache duration in seconds (10 minutes = 600s). The browser
+   * caches the preflight response (and thus skips subsequent OPTIONS
+   * requests for the same method/origin/headers tuple) for this duration.
+   * 10 minutes is short enough that operator changes to
+   * `CORS_ALLOWED_ORIGINS` propagate quickly across client browsers,
+   * yet long enough to materially reduce preflight overhead for repeat
+   * cross-origin requests.
+   */
+  maxAge: 600,
+
+  /**
+   * Preflight (OPTIONS) success response status. RFC 7231 recommends
+   * 204 No Content for successful preflights — no body is required and
+   * 204 explicitly signals "no content" semantics.
+   */
+  optionsSuccessStatus: 204
+};
+
+/**
  * Factory function that builds an allow-list CORS middleware from the
  * project's frozen configuration object.
  *
  * The returned middleware is a standard Express request handler
  * `(req, res, next) => void` produced by invoking the `cors` package with
- * an options object whose `origin` property is a function that consults
- * the resolved allow-list.
+ * the request-aware "options delegate" pattern. The delegate receives the
+ * Express `req` object directly so the rejection branch can log full
+ * request context (`method`, `path`, `ip`, `userAgent`) — satisfying the
+ * AAP §0.5.1.7 and §0.10.4 audit-trail requirements.
  *
  * Defensive behavior: If `config` is omitted, or `config.cors` is missing,
  * or `config.cors.allowedOrigins` is not an array, the factory falls back
@@ -106,101 +182,86 @@ const createCors = (config) => {
       ? config.cors.allowedOrigins
       : [];
 
-  return cors({
-    /**
-     * Function-based origin check invoked by the `cors` library on every
-     * incoming request and every preflight (OPTIONS) request.
-     *
-     * The `cors` library passes:
-     *   - `origin` — the value of the incoming `Origin` header, or `undefined`
-     *     if no `Origin` header was sent. Browsers always send `Origin` on
-     *     cross-origin fetches; same-origin fetches, server-to-server callers,
-     *     `curl` without `-H Origin: ...`, and health-probe clients typically
-     *     omit it.
-     *   - `callback(err, allow)` — a Node-style callback. Call
-     *     `callback(null, true)` to permit, or `callback(new Error(...))`
-     *     to reject.
-     *
-     * Three branches:
-     *   (a) No `Origin` header           → PERMIT (operational compatibility)
-     *   (b) `Origin` in `allowedOrigins` → PERMIT (allow-list hit)
-     *   (c) Otherwise                    → REJECT (structured warn log + error)
-     *
-     * Important: Per the `cors` library contract, calling
-     * `callback(null, false)` would produce a successful preflight response
-     * without the `Access-Control-Allow-Origin` header (silent denial,
-     * harder to audit). Calling `callback(new Error(...))` instead forwards
-     * the rejection through Express's error chain — the `cors` middleware
-     * itself does NOT emit `Access-Control-Allow-Origin` for the rejected
-     * request, and the error is surfaceable in logs and by the project's
-     * `errorHandler` middleware.
-     *
-     * @param {string|undefined} origin - The incoming `Origin` header value.
-     * @param {Function} callback - Node-style `(err, allow)` callback.
-     */
-    origin: (origin, callback) => {
-      // Branch (a): No Origin header → same-origin browser request, curl,
-      // server-to-server call, health probe. Permitted to maintain
-      // operational compatibility with internal callers per AAP §0.1.2.
-      if (!origin) {
-        return callback(null, true);
-      }
+  /**
+   * Request-aware CORS options delegate (cors library asynchronous API).
+   *
+   * The `cors` package accepts EITHER a static options object OR a function
+   * of the form `(req, callback) => void` where the callback signature is
+   * `(err, options) => void`. The function form is used here so the
+   * rejection branch can read `req.method`, `req.path`, `req.ip`, and
+   * `req.get('User-Agent')` for the audit-trail log payload.
+   *
+   * Per the `cors` library contract:
+   *   - `callback(null, options)` → applies the supplied options for this
+   *     request (here: `ALLOWED_CORS_OPTIONS` for the allow branches).
+   *   - `callback(new Error(...))` → forwards the error through Express's
+   *     `next(err)` chain; the `Access-Control-Allow-Origin` header is NOT
+   *     emitted, and the project's `errorHandler` middleware terminates
+   *     the response with a JSON envelope.
+   *
+   * Three branches mirror the previous inline `origin: callback` design:
+   *   (a) No `Origin` header           → PERMIT (operational compatibility)
+   *   (b) `Origin` in `allowedOrigins` → PERMIT (allow-list hit)
+   *   (c) Otherwise                    → REJECT (structured warn log + error)
+   *
+   * @param {import('express').Request} req - The incoming Express request
+   * @param {function(Error|null, Object=): void} callback - cors's options callback
+   */
+  const corsOptionsDelegate = (req, callback) => {
+    // `req.headers.origin` is the lowercased canonical accessor — Express
+    // / Node http normalize header names to lowercase on the .headers map.
+    // Equivalent to `req.get('Origin')` but slightly cheaper (no method call).
+    const origin = req.headers.origin;
 
-      // Branch (b): Allow-list hit → permitted.
-      if (allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
+    // Branch (a): No Origin header → same-origin browser request, curl,
+    // server-to-server call, health probe. Permitted to maintain
+    // operational compatibility with internal callers per AAP §0.1.2.
+    if (!origin) {
+      return callback(null, ALLOWED_CORS_OPTIONS);
+    }
 
-      // Branch (c): Rejection. Emit a structured Winston `warn` log entry
-      // for the security audit trail (AAP §0.10.4 "Maintain an audit trail")
-      // and forward an Error through the cors → Express error chain.
-      // The `allowedOrigins` field in the log payload helps operators
-      // diagnose mis-configured deployments (e.g., production deployed with
-      // the empty default allow-list).
-      logger.warn('CORS origin rejected', {
-        origin,
-        allowedOrigins,
-        timestamp: new Date().toISOString()
-      });
-      return callback(new Error(`CORS: origin '${origin}' is not allowed`));
-    },
+    // Branch (b): Allow-list hit → permitted.
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, ALLOWED_CORS_OPTIONS);
+    }
 
-    /**
-     * Permitted HTTP methods. Matches the current read-only API surface
-     * (`GET /`, `GET /health`, `GET /health/ready`). Restricting to
-     * `GET`, `HEAD`, `OPTIONS` follows the principle of least privilege
-     * per AAP §0.10.4. When/if write endpoints (`POST`, `PUT`, `PATCH`,
-     * `DELETE`) are added to the API, this list must be expanded
-     * deliberately rather than left wide-open.
-     */
-    methods: ['GET', 'HEAD', 'OPTIONS'],
+    // Branch (c): Rejection. Emit a structured Winston `warn` log entry
+    // for the security audit trail. The field set matches the "full
+    // request context" specification in AAP §0.5.1.7 + §0.10.4 and
+    // mirrors the audit envelope shape used by
+    // `src/middleware/rateLimiter.js` so log-search tooling can use a
+    // single deserializer for all security-rejection events.
+    //
+    // Fields:
+    //   - origin         : the rejected Origin header value
+    //   - method         : HTTP method (GET / HEAD / OPTIONS / POST / ...)
+    //   - path           : URL path (Express's parsed `req.path`)
+    //   - ip             : remote IP (Express's parsed `req.ip`)
+    //   - userAgent      : User-Agent header (may be undefined)
+    //   - allowedOrigins : configured allow-list (diagnostic; helps
+    //                      operators spot empty-default deployments)
+    //   - timestamp      : ISO-8601 timestamp for log-time correlation
+    logger.warn('CORS origin rejected', {
+      origin,
+      method: req.method,
+      path: req.path,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      allowedOrigins,
+      timestamp: new Date().toISOString()
+    });
 
-    /**
-     * Credentials disabled. The current API has no authenticated session
-     * state, so `Access-Control-Allow-Credentials: true` MUST NOT be emitted.
-     * If/when authentication is added in a future change, this flag must
-     * be reviewed alongside CSRF mitigation strategy (AAP §0.9.2).
-     */
-    credentials: false,
+    // Forward the rejection through cors → Express error chain.
+    // The `cors` middleware does NOT emit `Access-Control-Allow-Origin`
+    // for this request; downstream the project `errorHandler` middleware
+    // returns a structured JSON error envelope.
+    return callback(new Error(`CORS: origin '${origin}' is not allowed`));
+  };
 
-    /**
-     * Preflight cache duration in seconds (10 minutes = 600s). The browser
-     * caches the preflight response (and thus skips subsequent OPTIONS
-     * requests for the same method/origin/headers tuple) for this duration.
-     * 10 minutes is short enough that operator changes to
-     * `CORS_ALLOWED_ORIGINS` propagate quickly across client browsers,
-     * yet long enough to materially reduce preflight overhead for repeat
-     * cross-origin requests.
-     */
-    maxAge: 600,
-
-    /**
-     * Preflight (OPTIONS) success response status. RFC 7231 recommends
-     * 204 No Content for successful preflights — no body is required and
-     * 204 explicitly signals "no content" semantics.
-     */
-    optionsSuccessStatus: 204
-  });
+  // Construct the actual cors middleware with the delegate. The cors
+  // library invokes the delegate once per request (and once per OPTIONS
+  // preflight) and passes through the options the delegate produces.
+  return cors(corsOptionsDelegate);
 };
 
 /**

@@ -78,25 +78,79 @@ const fs = require('fs');
 
 // ============================================================================
 // MODULE IMPORTS
+// ----------------------------------------------------------------------------
+// Require ORDER matters for fail-fast structured logging of configuration
+// errors. The logger singleton is loaded FIRST so it is available to log any
+// exception thrown during configuration loading (e.g., AAP §0.5.1.4 validates
+// that `HTTPS_ENABLED=true` requires both `HTTPS_KEY_PATH` and `HTTPS_CERT_PATH`
+// and throws on violation). Without this ordering, a config-load failure
+// would dump an unhandled exception stack trace to stderr instead of an
+// operator-actionable structured Winston error entry.
+//
+// `src/utils/logger.js` has no dependency on `src/config`; it reads NODE_ENV
+// and LOG_LEVEL directly from process.env, so it is safe to require it BEFORE
+// the config module.
 // ============================================================================
 
 /**
- * Express application instance with configured middleware pipeline
- * @see module:src/app
- */
-const app = require('./src/app');
-
-/**
- * Centralized configuration object with environment-based settings
- * @see module:src/config
- */
-const config = require('./src/config');
-
-/**
- * Winston logger singleton for structured logging
+ * Winston logger singleton for structured logging.
+ * Loaded FIRST so it is available to log structured fatal errors during
+ * configuration loading (e.g., missing HTTPS key/cert paths when
+ * HTTPS_ENABLED=true) before the process exits.
  * @see module:src/utils/logger
  */
 const logger = require('./src/utils/logger');
+
+/**
+ * Centralized configuration object with environment-based settings.
+ *
+ * Wrapped in try/catch so any exception thrown by the config validator
+ * (invalid PORT, invalid NODE_ENV, missing HTTPS paths when HTTPS is enabled,
+ * malformed rate-limit values, etc.) produces a structured Winston `error`
+ * entry with the diagnostic fields operators need (httpsEnabled, keyPath,
+ * certPath, error.message, error.code, pid) — then exits with code 1 to
+ * preserve fail-fast startup semantics consistent with the EACCES /
+ * EADDRINUSE handlers below.
+ *
+ * Without this guard, a config-load failure would dump an unhandled
+ * exception stack to stderr with no structured payload, and the inline
+ * HTTPS path check further down in this file would be unreachable (the
+ * config module throws before this file gets a chance to validate paths).
+ *
+ * @see module:src/config
+ */
+let config;
+try {
+  config = require('./src/config');
+} catch (err) {
+  // Emit a structured fatal log entry. The selected fields cover the
+  // typical fail-fast cases — HTTPS path misconfiguration (AAP §0.5.1.4),
+  // rate-limit threshold misconfiguration (AAP §0.5.1.3), and PORT /
+  // NODE_ENV misconfiguration — without leaking sensitive env values.
+  // The raw HTTPS_* values are echoed back because they are typically
+  // path strings (not secrets) and operators need to see exactly what was
+  // configured to diagnose deployment errors.
+  logger.error('Fatal: failed to load application configuration', {
+    httpsEnabled: process.env.HTTPS_ENABLED || '',
+    keyPath: process.env.HTTPS_KEY_PATH || '',
+    certPath: process.env.HTTPS_CERT_PATH || '',
+    error: err && err.message ? err.message : String(err),
+    code: (err && err.code) || null,
+    pid: process.pid
+  });
+  // Fail-fast exit consistent with EACCES/EADDRINUSE handling below.
+  // Code 1 signals a non-recoverable startup failure to PM2 / orchestrators.
+  process.exit(1);
+}
+
+/**
+ * Express application instance with configured middleware pipeline.
+ * Required AFTER config so any config-load failure short-circuits the
+ * process BEFORE Express initialization side effects (e.g., loading
+ * middleware factory modules) occur.
+ * @see module:src/app
+ */
+const app = require('./src/app');
 
 // ============================================================================
 // SERVER CONFIGURATION
@@ -175,15 +229,25 @@ if (config.https && config.https.enabled === true) {
   // HTTPS branch (opt-in)
   // ------------------------------------------------------------------
   // Defense-in-depth path validation. The src/config/index.js validator
-  // is expected to enforce these invariants, but verifying them again at
-  // the boundary catches misconfigurations early and produces a clear
-  // structured log entry rather than a cryptic ENOENT from readFileSync.
+  // is expected to enforce these invariants (it throws at module load
+  // when HTTPS_ENABLED=true with missing paths, and that exception is
+  // caught and structured-logged by the try/catch around the config
+  // require above). This inline check runs only when config loaded
+  // successfully but a path is empty — a state that should be unreachable
+  // under normal operation but is retained as a final safety net so a
+  // future refactor that loosens the config validator cannot reintroduce
+  // the cryptic ENOENT-from-readFileSync failure mode. The log payload
+  // includes a synthetic `error` message and `code` for parity with the
+  // try/catch branch above so SOC tooling parsing the JSON log envelope
+  // sees a uniform schema for every HTTPS-misconfiguration fatal exit.
   if (!config.https.keyPath || !config.https.certPath) {
     logger.error(
       'HTTPS_ENABLED=true but HTTPS_KEY_PATH or HTTPS_CERT_PATH is missing',
       {
         keyPath: config.https.keyPath || null,
         certPath: config.https.certPath || null,
+        error: 'HTTPS_KEY_PATH and HTTPS_CERT_PATH are both required when HTTPS_ENABLED=true',
+        code: 'CONFIG_MISSING_HTTPS_PATHS',
         pid: process.pid
       }
     );

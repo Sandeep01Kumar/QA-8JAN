@@ -4,808 +4,483 @@
 
 ## 0.1 Intent Clarification
 
-#### Core Objective
+### 0.1.1 Core Objective
 
-Based on the provided requirements, the Blitzy platform understands that the objective is to transform a minimal, single-file Node.js HTTP server into a production-ready Express.js application with enterprise-grade architecture.
+Based on the provided requirements, the Blitzy platform understands that the objective is to produce a **written analytical deliverable** with two complementary parts:
 
-The user requirements translate to the following technical implementation strategy:
+- **Part 1 — Architectural analysis of Crashlytics NDK crash handling**: enumerate and describe the native crash-trap layer (signal handlers), the boundary that lifts native crash artifacts back into the managed runtime (JNI bridges), and the on-device crash artifact construction pipeline (minidump generation).
+- **Part 2 — Test coverage report for the crash report upload and retry mechanisms**: measure and report the level of automated test coverage protecting the code paths that (a) upload a captured crash report from the device to the Crashlytics backend, and (b) retry that upload when the first attempt fails (backoff strategy, max-attempt cap, jitter, terminal error handling, persistence across process restarts).
 
-- **Framework Migration**: Replace the native Node.js `http` module with Express.js framework to gain access to robust routing, middleware capabilities, and a mature ecosystem
-- **Routing Architecture**: Implement a modular routing system using Express Router to organize endpoints by feature/domain and enable scalable API development
-- **Middleware Pipeline**: Add essential middleware layers including request logging, error handling, body parsing, CORS support, and security headers
-- **Environment Configuration**: Implement environment-based configuration using dotenv to manage settings across development, staging, and production environments
-- **Logging Infrastructure**: Add structured logging using Winston logger with file rotation, multiple transports, and log levels for debugging and monitoring
-- **Production Deployment**: Configure PM2 process manager with ecosystem configuration for production-grade deployment, zero-downtime reloads, and cluster mode support
+Implicit requirements surfaced from the request:
 
-**Implicit Requirements Detected:**
-- Security middleware (helmet for HTTP headers)
-- Health check endpoints for load balancers and monitoring
-- Graceful shutdown handling
-- Error handling middleware for centralized error management
-- Request/response logging for debugging and audit trails
-- Environment variable validation
-- Proper project structure following industry best practices
+- The report is **read-only and evidence-based**. The verbs "Analyze" and "Report on" denote a written deliverable, not a behavioral change to any running system.
+- Both parts must be **grounded in citable evidence**. Architectural claims must reference specific source artifacts or canonical public documentation; coverage claims must reference test files, coverage outputs, or their absence.
+- The two parts are **related but independent**: the test-coverage assessment is scoped to the upload and retry subsystems only, not to the broader NDK crash handler.
+- The report should make explicit any **gaps, blind spots, or non-applicability** it discovers during execution, rather than silently omitting them.
 
-**Dependencies and Prerequisites:**
-- Node.js 18.x or higher (Express 5.x requirement)
-- npm package manager
-- Basic understanding of Express.js concepts
+Dependencies and prerequisites detected:
 
-#### Task Categorization
+- Access to a codebase that contains the Crashlytics NDK module, the upload subsystem, and a unit/integration test suite. **This prerequisite is not satisfied by the assigned repository** — see Section 0.1.4 for the technical interpretation.
+- Public reference documentation for the Crashlytics NDK architecture, available at `https://firebase.google.com/docs/crashlytics/ndk-reports` and in the open-source `https://github.com/firebase/firebase-android-sdk` repository under the `firebase-crashlytics-ndk/` module.
 
-- **Primary task type**: Configuration (setting up new architecture and tooling)
-- **Secondary aspects**: 
-  - Framework migration (http → Express)
-  - Infrastructure setup (PM2, logging, environment management)
-  - Code restructuring (single file → modular architecture)
-- **Scope classification**: Cross-cutting change (affects application structure, configuration, deployment, and runtime behavior)
+### 0.1.2 Task Categorization
 
-#### Special Instructions and Constraints
+- **Primary task type**: **Documentation / Analysis** — production of a self-contained Markdown report
+- **Secondary aspects**: **Cross-cutting investigation** (the analysis spans native code, JVM bindings, persistence, and HTTP upload subsystems) and **Test-coverage measurement** (a metrics-driven sub-deliverable)
+- **Scope classification**: **Repository-wide read-only analysis**. No source files are modified; no dependencies are added, updated, or removed; no runtime behavior of the deployed system is altered.
 
-The user has not specified any explicit constraints, therefore the following best practices will be applied:
-- Follow Express.js community conventions for project structure
-- Use CommonJS module system (matching existing `require()` syntax in server.js)
-- Maintain backward compatibility with existing endpoint functionality (returning "Hello, World!")
-- Keep the implementation minimal but production-ready
+### 0.1.3 Special Instructions and Constraints
 
-#### Technical Interpretation
+The user input contains **no `User Example:` blocks**, **no explicit methodological directives** (no "use TDD", no "follow existing patterns in file X"), **no explicit exclusions**, and **no explicit deadline**. The directives that must therefore be honored are inferred from the prompt envelope, the technical specification, and standard documentation practice:
+
+- **Cite every architectural claim** about Crashlytics NDK to the public Firebase documentation or the public `firebase/firebase-android-sdk` GitHub repository by URL; never reproduce verbatim code from those sources.
+- **Cite every claim about the assigned repository** to a specific file path (and where natural, a line range, heading, or key path) per the citation discipline mandated by the Agent Action Plan References sub-section.
+- **Surface the scope-mismatch finding immediately** in the deliverable rather than burying it inside a long preamble; this is the most actionable insight produced by the investigation.
+- **Do not fabricate** file paths, function signatures, code excerpts, or coverage percentages for assets that do not exist in the assigned repository.
+- **Honor the architectural invariants** of the assigned repository: never propose adding outbound HTTP clients (would violate §5.1.1.3), retry logic (would violate ADR-009), databases (would violate ADR-010), or test frameworks (would violate §1.3.2 / §6.6).
+- **Web search requirements**: external research was attempted on canonical Crashlytics NDK architecture topics; the search environment returned no results, so the report's architectural narrative must cite public documentation pages by URL only.
+
+### 0.1.4 Technical Interpretation
 
 These requirements translate to the following technical implementation strategy:
 
-- **To achieve Express.js integration**: Create an `app.js` for Express application setup and update `server.js` to use Express instead of native http module
-- **To achieve routing capability**: Create a `src/routes/` directory with modular route files and an index router for aggregation
-- **To achieve middleware functionality**: Create a `src/middleware/` directory with custom middleware for logging, error handling, and request processing
-- **To achieve environment configuration**: Create `.env` file templates, a `src/config/` directory with environment-specific configurations, and implement dotenv loading
-- **To achieve logging capability**: Create a `src/utils/logger.js` file with Winston logger configuration including console and file transports
-- **To achieve production deployment**: Create `ecosystem.config.js` for PM2 with cluster mode, environment-specific configurations, and restart policies
+The assigned repository is the `hello_world` Node.js Express application — a single-language JavaScript/CommonJS codebase consisting of twelve source files plus configuration, with no native code, no Android module, no Firebase integration, no outbound HTTP egress, no retry logic, and no testing infrastructure. None of the subject matter the user is asking about can be analyzed in this repository because **none of it exists here**. The technical interpretation is therefore three-fold:
+
+- To **honor the user's request**, produce a single new Markdown analysis report under `blitzy/documentation/` named `crashlytics-ndk-analysis.md` that (a) opens with the verified scope mismatch, (b) enumerates the absence with file-path and tech-spec citations, (c) provides a brief reference architecture for Crashlytics NDK citing public Firebase documentation by URL, (d) provides a brief reference methodology for upload/retry coverage measurement, and (e) records the formal test-coverage measurement for the assigned repository (0% by design, with citations to `package.json` and tech spec §6.6.2.2/§6.6.2.3).
+- To **honor the architectural invariants**, leave every existing source file unmodified. The report is a CREATE-only deliverable.
+- To **honor the citation discipline**, ground every claim in either a repository file path or a canonical Firebase documentation URL. No claim should be left as a bare assertion.
+
+The technical actions mapped to each requirement are:
+
+| Requirement | Technical Action | Target |
+|-------------|------------------|--------|
+| Analyze NDK signal handlers | Cite canonical signal-trap architecture from public Firebase docs | Section in `crashlytics-ndk-analysis.md`; URL `https://firebase.google.com/docs/crashlytics/ndk-reports` |
+| Analyze JNI bridges | Cite canonical JNI bridge architecture from public `firebase/firebase-android-sdk` | Section in `crashlytics-ndk-analysis.md`; URL `https://github.com/firebase/firebase-android-sdk/tree/main/firebase-crashlytics-ndk` |
+| Analyze minidump generation | Cite canonical minidump pipeline from public Firebase docs | Section in `crashlytics-ndk-analysis.md`; URL `https://firebase.google.com/docs/crashlytics/ndk-reports` |
+| Report test coverage for upload | Measure against the assigned repository; record 0% with cited absence | Section in `crashlytics-ndk-analysis.md`; citations `package.json:scripts.test`, tech spec §6.6.2.2 |
+| Report test coverage for retry | Measure against the assigned repository; record 0% with cited absence; note ADR-009 prohibition | Section in `crashlytics-ndk-analysis.md`; citations `package.json`, tech spec §5.3.6 ADR-009, §6.6.2.2 |
+| Scope-mismatch disclosure | Lead the report with the mismatch summary | First section of `crashlytics-ndk-analysis.md` |
 
 ## 0.2 Repository Scope Discovery
 
-#### Comprehensive File Analysis
+### 0.2.1 Comprehensive File Analysis
 
-#### Current Repository Structure
+The Blitzy platform conducted an exhaustive enumeration of every file in the assigned repository to determine the full set of artifacts touched by the user's analysis request. The investigation followed the search patterns relevant to the task type (native source, Android module, JNI, minidump, signal trap, upload client, retry logic, test suite, coverage tooling) and recorded the result of each scan.
 
-The repository contains a minimal Node.js project with the following files:
+**Complete repository inventory** (`find . -type f -not -path './node_modules/*' -not -path './.git/*'`):
 
-| File | Purpose | Relevance |
-|------|---------|-----------|
-| `server.js` | Basic HTTP server using native `http` module | **Primary target** - Will be refactored to use Express |
-| `package.json` | Package manifest with no dependencies | **Primary target** - Will be updated with new dependencies |
-| `package-lock.json` | Lock file (empty/minimal) | Auto-generated after dependency installation |
-| `README.md` | Documentation with "Do not touch!" warning | **Note**: Contains test fixture warning - will be updated for new architecture |
+| Path | Type | Disposition |
+|------|------|-------------|
+| `server.js` | JS source — HTTP server bootstrap | REFERENCE (read-only) |
+| `src/app.js` | JS source — Express application factory | REFERENCE (read-only) |
+| `src/config/index.js` | JS source — environment configuration loader | REFERENCE (read-only) |
+| `src/config/logger.config.js` | JS source — static Winston configuration | REFERENCE (read-only) |
+| `src/middleware/index.js` | JS source — middleware barrel re-export | REFERENCE (read-only) |
+| `src/middleware/errorHandler.js` | JS source — centralized 4-arg Express error handler | REFERENCE (read-only) |
+| `src/middleware/requestLogger.js` | JS source — Morgan-to-Winston adapter | REFERENCE (read-only) |
+| `src/routes/index.js` | JS source — route aggregator (`/health` then `/`) | REFERENCE (read-only) |
+| `src/routes/api.routes.js` | JS source — `GET /` returns `Hello, World!\n` | REFERENCE (read-only) |
+| `src/routes/health.routes.js` | JS source — `GET /health`, `GET /health/ready` | REFERENCE (read-only) |
+| `src/utils/logger.js` | JS source — Winston singleton with daily rotation | REFERENCE (read-only) |
+| `ecosystem.config.js` | PM2 config — cluster mode, restart policy | REFERENCE (read-only) |
+| `package.json` | npm manifest — `hello_world` v1.0.0; failing `test` script | REFERENCE (read-only) |
+| `package-lock.json` | Lockfile (141 transitive deps; 0 vulns) | REFERENCE (read-only) |
+| `.env.example` | Env-var template — `PORT`, `NODE_ENV`, `LOG_LEVEL` | REFERENCE (read-only) |
+| `.gitignore` | VCS ignore patterns | REFERENCE (read-only) |
+| `README.md` | Primary user guide | REFERENCE (read-only) |
+| `blitzy/documentation/Project Guide.md` | Project narrative | REFERENCE (read-only) |
+| `blitzy/documentation/Technical Specifications.md` | Authoritative tech spec (this document) | REFERENCE (read-only) |
+| `logs/.gitkeep` | Placeholder so `logs/` ships empty | REFERENCE (read-only) |
 
-#### Source Code Analysis
+**Search patterns and their results**:
 
-**server.js** (Current Implementation):
-```javascript
-const http = require('http');
-const server = http.createServer((req, res) => {
-  res.writeHead(200, { 'Content-Type': 'text/plain' });
-  res.end('Hello, World!');
-});
-server.listen(3000);
-```
+| Search Pattern | Purpose | Result |
+|----------------|---------|--------|
+| `find . -name '.blitzyignore'` | Identify ignore rules | **Zero matches** |
+| `find . \( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.java' -o -name '*.kt' -o -name '*.gradle' -o -name 'CMakeLists.txt' -o -name 'AndroidManifest.xml' -o -name '*.aar' -o -name '*.so' \)` | Native / Android source | **Zero matches** — there is no native code to analyze for signal handlers, JNI, or minidump generation |
+| `find . -type d \( -name '__tests__' -o -name 'tests' -o -name 'test' -o -name 'spec' -o -name 'specs' \)` | Test directories | **Zero matches** |
+| `find . -type f \( -name '*.test.js' -o -name '*.spec.js' -o -name 'jest.config*' -o -name 'vitest.config*' -o -name '.mocharc*' \)` | Test artifacts and runner configs | **Zero matches** |
+| `grep -rE 'firebase\|crashlytics\|crashpad\|breakpad\|libunwind\|sigaction\|sigsegv\|sigabrt\|JNIEXPORT' . --include='*.js' --include='*.json' --include='*.md' --exclude-dir=node_modules --exclude=package-lock.json` | Crashlytics / NDK / signal-handler tokens | **Zero matches outside `blitzy/documentation/Technical Specifications.md`** (which only references them through tech-spec narrative, not via implementation) |
+| `find . \( -name '.github' -o -name '.gitlab-ci.yml' -o -name 'Jenkinsfile' \)` | CI/CD pipelines | **Zero matches** |
 
-**package.json** (Current State):
-- Name: "hello-world"
-- Version: 1.0.0
-- Main entry point incorrectly set to `index.js` (should be `server.js`)
-- No dependencies defined
-- No scripts defined
+**Related-file discovery** for the analysis target — files that would normally need attention in a true Crashlytics NDK / upload coverage task:
 
-#### Web Search Research Conducted
+- **Files importing or depending on a Crashlytics NDK module**: **none** — `package.json:dependencies` lists only `express`, `helmet`, `cors`, `compression`, `dotenv`, `morgan`, `winston`, `winston-daily-rotate-file`; no Firebase package is present
+- **Files that would be updated due to an upload-client interface change**: **none** — `grep` confirms zero outbound HTTP/HTTPS client code exists anywhere in the repository, consistent with §5.1.1.3 (excluded outbound interfaces)
+- **Configuration files referencing crash reporting**: **none** — `.env.example` exposes only `PORT`, `NODE_ENV`, `LOG_LEVEL`; `ecosystem.config.js` exposes only PM2 cluster mode and restart policy
+- **Documentation requiring updates for crash reporting**: **none** — `README.md` and `Project Guide.md` describe only HTTP server behavior and operations
 
-Research was conducted on the following topics to inform implementation decisions:
+### 0.2.2 Web Search Research Conducted
 
-- **Express.js best practices and project structure (2024-2025)**: Confirmed modular architecture with src/ directory, separate routes, controllers, middleware, and config folders
-- **PM2 ecosystem configuration for production deployment**: Validated ecosystem.config.js format with cluster mode, environment-specific settings, and log rotation
-- **Winston logger configuration for Node.js/Express**: Confirmed best practices for multiple transports, log levels, file rotation, and Express middleware integration
-- **dotenv environment configuration best practices**: Validated .env file patterns, environment-specific files, and security practices (never commit .env)
-- **Express.js v5.x latest stable version**: Confirmed Express 5.2.1 is the latest stable version, requiring Node.js 18+
+The Blitzy platform attempted external research on Crashlytics NDK canonical architecture to ground the report's reference-architecture sections. Five distinct queries were executed:
 
-#### Existing Infrastructure Assessment
+| # | Query | Result |
+|---|-------|--------|
+| 1 | "Firebase Crashlytics NDK signal handler minidump architecture" | No results returned by the search environment |
+| 2 | "firebase crashlytics ndk crashpad signal handler" | No results returned |
+| 3 | "firebase-android-sdk crashlytics ndk github" | No results returned |
+| 4 | "Crashlytics Android NDK native crash reporting how it works" | No results returned |
+| 5 | "firebase crashlytics ndk documentation" | No results returned |
 
-#### Current Project Structure
-- **Flat structure**: All files at root level
-- **No source directory**: Code not organized in src/
-- **No configuration system**: Hard-coded values in server.js
-- **No package dependencies**: Using only Node.js built-in modules
+**Disposition**: because the search environment returned no results, the report (`blitzy/documentation/crashlytics-ndk-analysis.md`) will cite the canonical public sources by URL — `https://firebase.google.com/docs/crashlytics/ndk-reports` for the Firebase Crashlytics NDK documentation hub, and `https://github.com/firebase/firebase-android-sdk/tree/main/firebase-crashlytics-ndk` for the open-source SDK module — and will explicitly direct the reader to those pages for architectural detail rather than reproducing them.
 
-#### Patterns and Conventions to Follow
-- CommonJS module system (`require()` / `module.exports`)
-- ES6+ JavaScript features
-- Express.js middleware patterns
-- Separation of concerns (routes, middleware, config)
+### 0.2.3 Existing Infrastructure Assessment
 
-#### Build and Deployment Configurations
-- **Current**: None
-- **Target**: PM2 ecosystem.config.js for process management
+- **Project structure and organization**: Four-tier layered monolith (Bootstrap → Application → Middleware → Support) with Application Factory separation between `server.js` (listener and signal handling for Node.js process lifecycle) and `src/app.js` (Express composition). Twelve source files arranged under `src/{config, middleware, routes, utils}/` and root-level `server.js` and `ecosystem.config.js`.
+- **Existing patterns and conventions to follow**: CommonJS (`require`/`module.exports`) per §3.1; barrel re-exports (`src/middleware/index.js`, `src/routes/index.js`); singleton modules (Winston logger); strict 8-stage middleware ordering as an architectural constraint (ADR-002); frozen runtime configuration (ADR-003); single graceful-shutdown funnel (ADR-004).
+- **Build and deployment configuration**: PM2 cluster mode via `ecosystem.config.js` with `instances: 'max'`, `kill_timeout: 5000`, `listen_timeout: 8000`, `min_uptime: '10s'`, `max_restarts: 10`, `max_memory_restart: '1G'`, `restart_delay: 4000`. No container, no orchestrator, no CI/CD pipeline.
+- **Testing infrastructure present**: **None.** Tech spec §6.6.2.2 verifies the absence of `*.test.js`, `*.spec.js`, `__tests__/`, `tests/`, `test/`, `spec/`, `jest.config.*`, and coverage outputs. `package.json:scripts.test` is the intentional placeholder `echo "Error: no test specified" && exit 1` per §6.6.2.3. All testing frameworks (Jest, Mocha, Vitest, Jasmine, Supertest, Istanbul, c8, nyc, Cypress, Playwright, k6) are explicitly excluded by §6.6.2.1.
+- **Documentation system in use**: Plain Markdown files under `blitzy/documentation/` and at the repository root (`README.md`). No documentation generator, no docs site, no MkDocs/Docusaurus/JSDoc configuration. The new analysis report will follow this existing Markdown convention.
+- **External crash-reporting integrations present**: **None.** Per §5.1.4, the system has no vendor-specific external service integrations; the only "crash"-related behavior is PM2's auto-restart on Node.js process exit, governed by `autorestart`, `max_restarts`, and `restart_delay` in `ecosystem.config.js`.
 
-#### Testing Infrastructure Present
-- **Current**: None
-- **Target**: Basic test structure can be added (out of scope unless requested)
+## 0.3 Implementation Design
 
-#### Documentation System in Use
-- **Current**: Basic README.md
-- **Target**: Updated README with setup, scripts, and architecture documentation
+### 0.3.1 Technical Approach
 
-## 0.3 File Transformation Mapping
+**Primary objective with implementation approach**: Produce a single new Markdown deliverable, `blitzy/documentation/crashlytics-ndk-analysis.md`, that satisfies the user's two-part request through honest documentation of (a) the verified absence of Crashlytics NDK and upload/retry assets in the assigned repository, (b) a brief, citation-anchored reference architecture for the canonical Crashlytics NDK pipeline, and (c) a formal test-coverage measurement for the actual repository that the user can apply to inform downstream decisions.
 
-#### File-by-File Execution Plan
+**Rationale**: Three concurrent constraints drive this approach:
 
-| Target File | Transformation | Source File/Reference | Purpose/Changes |
-|-------------|----------------|----------------------|-----------------|
-| `package.json` | UPDATE | `package.json` | Add Express.js, Winston, dotenv, PM2 dependencies; add npm scripts; fix main entry point |
-| `server.js` | UPDATE | `server.js` | Refactor to Express.js server initialization with graceful shutdown |
-| `src/app.js` | CREATE | Express.js best practices | Create Express application with middleware pipeline configuration |
-| `src/routes/index.js` | CREATE | Express Router patterns | Create main router aggregating all route modules |
-| `src/routes/health.routes.js` | CREATE | Express Router patterns | Create health check endpoint routes |
-| `src/routes/api.routes.js` | CREATE | Express Router patterns | Create API routes with Hello World endpoint |
-| `src/middleware/errorHandler.js` | CREATE | Express error handling patterns | Create centralized error handling middleware |
-| `src/middleware/requestLogger.js` | CREATE | Morgan/Winston integration | Create HTTP request logging middleware |
-| `src/middleware/index.js` | CREATE | Module aggregation patterns | Export all middleware from single entry point |
-| `src/config/index.js` | CREATE | dotenv best practices | Create configuration module loading environment variables |
-| `src/config/logger.config.js` | CREATE | Winston best practices | Create Winston logger configuration settings |
-| `src/utils/logger.js` | CREATE | Winston documentation | Create Winston logger instance with multiple transports |
-| `.env` | CREATE | dotenv patterns | Create development environment variables template |
-| `.env.example` | CREATE | dotenv best practices | Create environment variables template for documentation |
-| `.gitignore` | CREATE | Node.js conventions | Add gitignore for node_modules, .env, logs |
-| `ecosystem.config.js` | CREATE | PM2 documentation | Create PM2 ecosystem configuration for production |
-| `README.md` | UPDATE | `README.md` | Update documentation with setup instructions and architecture |
-| `logs/.gitkeep` | CREATE | File convention | Create logs directory placeholder |
+- The assigned repository does not contain the subject matter the user requested, so the report cannot fabricate findings (rule R2).
+- The user's directive ("Analyze… Report on…") establishes a written deliverable as the only valid output, so producing nothing — or producing a refusal — would fail the request (rule R3).
+- The architectural invariants of the existing system (ADR-009 no retry, ADR-010 no DB, §5.1.1.3 no outbound HTTP, §6.6 no testing) preclude any "make the repository match the request" remediation; proposing such changes would violate the tech spec.
 
-#### New Files Detail
+**Logical implementation flow** (this is the sequence the downstream code-generation agents will follow when producing the report; it is **not** a timeline):
 
-**src/app.js** - Express Application Setup
-- Content type: source
-- Based on: Express.js application factory pattern
-- Key sections/functions:
-  - Express app initialization
-  - Middleware pipeline configuration
-  - Route mounting
-  - Error handler registration
+- First, **establish the scope reconciliation** by writing the opening section of `crashlytics-ndk-analysis.md` that states the request, summarizes the verified absence in the repository, and cites the search evidence from Section 0.2.1.
+- Next, **enumerate the repository evidence** by writing a section that records every search pattern executed and its zero-result outcome, with citations to file paths and tech spec sections (§1.3.2, §5.1.1.3, §5.3.6 ADR-009/010, §6.6.2.1, §6.6.2.2, §6.6.2.3).
+- Next, **provide the reference architecture** by writing a citation-anchored section that names the canonical Crashlytics NDK components (signal handlers for `SIGSEGV`/`SIGABRT`/`SIGBUS`/`SIGFPE`/`SIGILL`/`SIGSTKFLT`/`SIGTRAP`, JNI bridge from native to JVM, minidump generation pipeline, on-device persistence, upload subsystem, retry subsystem) and points the reader at `https://firebase.google.com/docs/crashlytics/ndk-reports` and the open-source `https://github.com/firebase/firebase-android-sdk/tree/main/firebase-crashlytics-ndk` for implementation detail. No file paths, function names, or code excerpts are reproduced.
+- Next, **describe the coverage methodology** by writing a section explaining how upload-and-retry test coverage is typically measured (branch coverage on retry policy, mock upload server fixtures, terminal-error simulation, persistence-across-restart simulation) so the reader can apply that methodology against a different repository if needed.
+- Finally, **ensure quality** by writing a closing section that records the formal coverage measurement for the assigned repository (0% across all files because no tests exist), citing `package.json:scripts.test` and §6.6.2.2/§6.6.2.3, and listing the architectural reasons (ADR-009 no retry to test; §5.1.1.3 no upload client to test).
 
-**src/routes/index.js** - Route Aggregator
-- Content type: source
-- Based on: Express Router pattern
-- Key sections/functions:
-  - Import all route modules
-  - Mount routes with path prefixes
-  - Export unified router
+### 0.3.2 Component Impact Analysis
 
-**src/routes/health.routes.js** - Health Check Routes
-- Content type: source
-- Based on: Kubernetes/load balancer health patterns
-- Key sections/functions:
-  - GET /health - Basic health check
-  - GET /health/ready - Readiness probe
+**Direct modifications required**: **None.** The user's request is fulfilled entirely by creating one new documentation artifact. No existing component in the assigned repository is the subject of, or contains code related to, the requested analysis target, so there is no existing component that requires modification.
 
-**src/routes/api.routes.js** - API Routes
-- Content type: source
-- Based on: Current server.js functionality
-- Key sections/functions:
-  - GET / - Hello World response (maintaining backward compatibility)
+**Indirect impacts and dependencies**: **None.** Because no existing component is modified and no new dependency is introduced, no downstream component requires updates. The 8-stage middleware pipeline (ADR-002), the Application Factory boundary (ADR-001), the graceful-shutdown funnel (ADR-004), the frozen configuration object (ADR-003), the Winston singleton, the Morgan-to-Winston stream adapter, and the PM2 ecosystem configuration are all left bit-for-bit identical.
 
-**src/middleware/errorHandler.js** - Error Handling Middleware
-- Content type: source
-- Based on: Express error handling best practices
-- Key sections/functions:
-  - Centralized error handler
-  - Error logging
-  - Client-safe error responses
+**New components introduction**:
 
-**src/middleware/requestLogger.js** - Request Logging Middleware
-- Content type: source
-- Based on: Morgan/Winston integration patterns
-- Key sections/functions:
-  - HTTP request logging
-  - Winston stream integration
+- `blitzy/documentation/crashlytics-ndk-analysis.md` — a Markdown analysis report
+- **Rationale**: this is the sole deliverable that satisfies the user's request without violating the architectural invariants or the citation discipline. Placing it under `blitzy/documentation/` aligns with the existing documentation convention (the directory already houses `Project Guide.md` and `Technical Specifications.md`).
 
-**src/config/index.js** - Configuration Module
-- Content type: configuration
-- Based on: dotenv patterns
-- Key sections/functions:
-  - Environment variable loading
-  - Configuration validation
-  - Exported config object
+### 0.3.3 User Interface Design
 
-**src/utils/logger.js** - Winston Logger
-- Content type: utility
-- Based on: Winston best practices
-- Key sections/functions:
-  - Logger creation with custom levels
-  - Console transport (development)
-  - File transports (combined.log, error.log)
-  - Log rotation configuration
+**Not applicable.** The deliverable is a written documentation artifact, not a user interface change. The assigned repository has no front-end (only `GET /`, `GET /health`, `GET /health/ready` returning plain text or JSON), and the user's request does not target the user interface.
 
-**ecosystem.config.js** - PM2 Configuration
-- Content type: configuration
-- Based on: PM2 ecosystem file documentation
-- Key sections/functions:
-  - Application definition
-  - Cluster mode configuration
-  - Environment-specific settings
-  - Log file configuration
+### 0.3.4 User-Provided Examples Integration
 
-#### Files to Modify Detail
+**Not applicable.** The user input is a two-bullet plain-text request with **no `User Example:` blocks**, no code excerpts, no UI mockups, and no exemplar artifacts to preserve verbatim. The report should therefore be written in its own neutral, citation-anchored voice rather than echoing user-supplied prose.
 
-**server.js** - Server Entry Point
-- Sections to update: Entire file
-- New content to add:
-  - Import Express app from src/app.js
-  - Import configuration from src/config
-  - Import logger from src/utils/logger
-  - Graceful shutdown handler
-- Content to remove:
-  - Native http module usage
-  - Inline request handler
-- Refactoring needed: Complete rewrite as Express server bootstrap
+### 0.3.5 Critical Implementation Details
 
-**package.json** - Package Manifest
-- Sections to update:
-  - "main": Change from "index.js" to "server.js"
-  - "scripts": Add start, dev, and PM2 scripts
-  - "dependencies": Add production dependencies
-  - "devDependencies": Add development dependencies
-- New content to add:
-  - npm scripts for different environments
-  - All required dependencies with versions
-- Content to remove: None
+- **Design pattern employed**: **Honest documentation** — open with the most actionable insight (scope mismatch), enumerate evidence before drawing conclusions, separate "what was requested" from "what exists" from "what is canonical elsewhere."
+- **Key algorithms or approaches used**: **Evidence-first writing** — every paragraph begins from a citation (a file path, a tech spec section, or a canonical URL) and explains what that citation establishes; no paragraph asserts a fact without first naming its source.
+- **Integration strategies between components**: **None required** — the report is a standalone Markdown file that does not import, link to, or depend on any executable component in the repository.
+- **Data flow modifications required**: **None.** Per §5.1.3, the assigned system has three data flows (request/response, logging, configuration hydration). The report does not modify any of them.
+- **Error handling and edge case considerations**:
+  - If the report is read by a stakeholder expecting a Crashlytics NDK analysis of *this* codebase, the opening section must make clear that no such analysis is possible because the subject matter does not exist here, and direct the reader to a Crashlytics-containing repository if they need such an analysis.
+  - If the report is read by a stakeholder expecting to apply its conclusions to a different (Crashlytics-bearing) repository, the methodology section must be self-contained enough to enable that.
+  - The report must avoid reproducing copyrighted source code from `firebase/firebase-android-sdk`; only architectural names (e.g., "the signal handler installs a `sigaction` for `SIGSEGV`") and public URLs are appropriate.
+- **Performance and security considerations**: irrelevant for a static Markdown document. The deliverable adds zero runtime cost, zero security surface, zero attack vectors, and zero log noise.
 
-**README.md** - Documentation
-- Sections to update: Entire content
-- New content to add:
-  - Project description
-  - Prerequisites
-  - Installation instructions
-  - Available scripts
-  - Project structure
-  - Environment configuration
-  - Deployment instructions
-- Content to remove: "Do not touch!" warning (outdated for new implementation)
+## 0.4 File Transformation Mapping
 
-#### Configuration and Documentation Updates
+### 0.4.1 File-by-File Execution Plan
 
-**Configuration changes:**
-- `.env` / `.env.example`: Define PORT, NODE_ENV, LOG_LEVEL variables
-- `ecosystem.config.js`: Configure PM2 cluster mode and environment settings
-- Impact: Application behavior controlled via environment variables
+The table below maps every file in the assigned repository (plus the one new file to be created) to a transformation mode. **CREATE** denotes a new file produced as the deliverable; **REFERENCE** denotes a file the analysis must read in order to verify the absence of the requested subject matter and to cite as evidence; **UPDATE** and **DELETE** are not used because the deliverable is documentation-only and the architectural invariants forbid modifications.
 
-**Documentation updates:**
-- `README.md`: Complete architecture documentation, setup guide, and usage instructions
-- Cross-references to update: None (new documentation structure)
+| Target File | Transformation | Source File / Reference | Purpose / Changes |
+|-------------|----------------|--------------------------|--------------------|
+| `blitzy/documentation/crashlytics-ndk-analysis.md` | CREATE | `blitzy/documentation/Project Guide.md`, `blitzy/documentation/Technical Specifications.md` | New Markdown deliverable. Document the verified scope mismatch, enumerate repository evidence for the absence of Crashlytics NDK / JNI / minidump / upload / retry / test assets, provide citation-anchored reference architecture for canonical Crashlytics NDK (URL-only, no reproduced code), describe upload/retry test-coverage measurement methodology, record formal 0% coverage for the assigned repository with citations |
+| `server.js` | REFERENCE | `server.js` | Read-only. Confirms Node.js process bootstrap, four-trigger graceful-shutdown funnel (SIGTERM, SIGINT, `uncaughtException`, `unhandledRejection`), 30-second `SHUTDOWN_TIMEOUT`. Establishes that the only "crash"-adjacent code in the repository is Node.js process-lifecycle handling, not native crash capture |
+| `src/app.js` | REFERENCE | `src/app.js` | Read-only. Confirms Express Application Factory (ADR-001) with strict 8-stage middleware pipeline; no Crashlytics middleware, no upload middleware, no retry middleware |
+| `src/config/index.js` | REFERENCE | `src/config/index.js` | Read-only. Confirms only `PORT`, `NODE_ENV`, `LOG_LEVEL`, `LOG_TO_FILE` are loaded; no Firebase API keys, no Crashlytics tokens, no upload endpoint configuration |
+| `src/config/logger.config.js` | REFERENCE | `src/config/logger.config.js` | Read-only. Confirms Winston configuration with 5 custom log levels; no error-reporting integration |
+| `src/middleware/index.js` | REFERENCE | `src/middleware/index.js` | Read-only. Confirms middleware barrel re-exports only `errorHandler` and `requestLogger`; no crash-capture middleware |
+| `src/middleware/errorHandler.js` | REFERENCE | `src/middleware/errorHandler.js` | Read-only. Confirms centralized 4-arg Express error handler emits Winston log + JSON response; no outbound upload of error details |
+| `src/middleware/requestLogger.js` | REFERENCE | `src/middleware/requestLogger.js` | Read-only. Confirms Morgan→Winston adapter for HTTP access logs; unrelated to crash reporting |
+| `src/routes/index.js` | REFERENCE | `src/routes/index.js` | Read-only. Confirms route aggregator mounts `/health` then root; no `/crashlytics`, `/reports`, `/upload`, or `/retry` routes exist |
+| `src/routes/api.routes.js` | REFERENCE | `src/routes/api.routes.js` | Read-only. Confirms the sole API endpoint is `GET /` returning `Hello, World!\n`; no upload endpoint |
+| `src/routes/health.routes.js` | REFERENCE | `src/routes/health.routes.js` | Read-only. Confirms only `GET /health` and `GET /health/ready` exist; no crash-status endpoint |
+| `src/utils/logger.js` | REFERENCE | `src/utils/logger.js` | Read-only. Confirms Winston singleton with daily file rotation; logs are written to local `logs/` directory, never uploaded to a remote service |
+| `ecosystem.config.js` | REFERENCE | `ecosystem.config.js` | Read-only. Confirms PM2 cluster mode with `autorestart`, `max_restarts: 10`, `restart_delay: 4000`, `max_memory_restart: '1G'`; these govern Node.js process recovery, **not** crash report capture/upload/retry |
+| `package.json` | REFERENCE | `package.json:dependencies`, `package.json:scripts` | Read-only. Confirms 8 production dependencies (no Firebase/Crashlytics package); `scripts.test` is the placeholder `echo "Error: no test specified" && exit 1` |
+| `package-lock.json` | REFERENCE | `package-lock.json` | Read-only. Confirms 141 resolved transitive dependencies; none are Firebase/Crashlytics/Crashpad/Breakpad |
+| `.env.example` | REFERENCE | `.env.example` | Read-only. Confirms documented env vars are only `PORT`, `NODE_ENV`, `LOG_LEVEL` |
+| `.gitignore` | REFERENCE | `.gitignore` | Read-only. Confirms `.env` and `logs/*.log` are ignored; no Crashlytics build artifacts referenced |
+| `README.md` | REFERENCE | `README.md` | Read-only. Confirms primary user guide describes only HTTP server behavior, three endpoints, PM2 operation, and Winston logging; no Crashlytics narrative |
+| `blitzy/documentation/Project Guide.md` | REFERENCE | `blitzy/documentation/Project Guide.md` | Read-only. Provides project narrative; corroborates the scope of the codebase |
+| `blitzy/documentation/Technical Specifications.md` | REFERENCE | §1.1, §1.2, §1.3, §2.1, §3.1, §5.1, §5.3 (ADR-009/010), §6.6 | Read-only. Authoritative source for the architectural invariants that preclude the requested subject matter from existing in this codebase |
+| `logs/.gitkeep` | REFERENCE | `logs/.gitkeep` | Read-only. Placeholder; confirms `logs/` is part of the project structure |
 
-#### Cross-File Dependencies
+### 0.4.2 New Files Detail
 
-**Import/reference updates required:**
-- `server.js` imports from `src/app.js`, `src/config`, `src/utils/logger`
-- `src/app.js` imports from `src/routes`, `src/middleware`, `src/utils/logger`
-- `src/routes/index.js` imports from individual route files
-- `src/middleware/requestLogger.js` imports from `src/utils/logger`
-- `src/middleware/errorHandler.js` imports from `src/utils/logger`
-- `src/config/index.js` loads from `.env` via dotenv
+- **`blitzy/documentation/crashlytics-ndk-analysis.md`** — the analytical deliverable
+    - Content type: **documentation** (Markdown narrative)
+    - Based on: the existing Markdown convention of `blitzy/documentation/Project Guide.md` and `blitzy/documentation/Technical Specifications.md`
+    - Key sections:
+        - **§1 Scope Reconciliation** — restates the user request, summarizes the verified absence in the assigned repository, and identifies the report's two-part response (reference architecture + coverage measurement)
+        - **§2 Repository Evidence** — enumerates every search pattern run during discovery (with command lines), records the zero-result outcomes, and cites file paths and tech spec sections that establish the absence
+        - **§3 Reference Architecture for Crashlytics NDK** — names the canonical components (native signal handlers for `SIGSEGV`, `SIGABRT`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGSTKFLT`, `SIGTRAP`; JNI bridge between native and JVM layers; minidump generation pipeline) and points the reader at `https://firebase.google.com/docs/crashlytics/ndk-reports` for the authoritative description; no implementation specifics are reproduced
+        - **§4 Upload and Retry Test-Coverage Methodology** — explains how such coverage is typically measured (branch coverage on retry policy, mock upload servers, terminal-error simulation, persistence-across-restart simulation, fault injection on transient HTTP failures), citing canonical sources by URL
+        - **§5 Coverage Measurement for the Assigned Repository** — records the formal measurement: 0% test coverage across all code paths because no test files exist; cites `package.json:scripts.test`, tech spec §6.6.2.2 (verified absence of test artifacts), §6.6.2.3 (intentional `exit 1`), §5.3.6 ADR-009 (no retry logic exists to test), §5.1.1.3 (no outbound HTTP client exists to test); concludes with the architectural reasons no such tests are appropriate for this codebase
+        - **§6 Citations** — full list of cited file paths, tech spec sections, and public URLs
 
-**Configuration sync requirements:**
-- Environment variables must be loaded before any module access
-- Logger must be initialized before middleware that uses it
+### 0.4.3 Files to Modify Detail
 
-**Documentation consistency needs:**
-- README.md must document all environment variables
-- README.md must document all npm scripts
+**None.** No existing file in the assigned repository is modified, refactored, renamed, or deleted. The deliverable is exclusively the new file in §0.4.2.
 
-## 0.4 Dependency Inventory
+### 0.4.4 Configuration and Documentation Updates
 
-#### Key Private and Public Packages
+- **Configuration changes**: **none**. `.env.example`, `ecosystem.config.js`, `package.json`, `package-lock.json`, and `.gitignore` are unchanged.
+- **Documentation updates**: **none to existing documentation**. `README.md`, `blitzy/documentation/Project Guide.md`, and `blitzy/documentation/Technical Specifications.md` are unchanged. Only the new `blitzy/documentation/crashlytics-ndk-analysis.md` is added.
 
-#### Production Dependencies
+### 0.4.5 Cross-File Dependencies
+
+- **Import/reference updates required**: **none**. The new Markdown report is not imported, required, or referenced by any executable code; the existing 12 source files do not change and therefore have no new dependencies.
+- **Configuration sync requirements**: **none**.
+- **Documentation consistency needs**: **the new report should link to (cite) the existing `blitzy/documentation/Technical Specifications.md`** sections that establish the architectural invariants (§1.3, §5.1.1.3, §5.3.6, §6.6.2.2, §6.6.2.3). No reciprocal back-link from `Technical Specifications.md` to `crashlytics-ndk-analysis.md` is required because the latter is an analysis-output artifact, not a tech-spec section.
+
+## 0.5 Scope Boundaries
+
+### 0.5.1 Exhaustively In Scope
+
+- **Documentation deliverable**:
+    - `blitzy/documentation/crashlytics-ndk-analysis.md` (CREATE) — the sole new artifact produced by this task
+- **Read-only inspections** (all 12 JavaScript source files + root configuration + existing documentation):
+    - `server.js`, `src/app.js`, `src/config/index.js`, `src/config/logger.config.js`, `src/middleware/index.js`, `src/middleware/errorHandler.js`, `src/middleware/requestLogger.js`, `src/routes/index.js`, `src/routes/api.routes.js`, `src/routes/health.routes.js`, `src/utils/logger.js`, `ecosystem.config.js`
+    - `package.json`, `package-lock.json`, `.env.example`, `.gitignore`
+    - `README.md`, `blitzy/documentation/Project Guide.md`
+- **Authoritative reference inspections** (read-only) of the existing technical specification:
+    - `blitzy/documentation/Technical Specifications.md` §1.1, §1.2, §1.3, §2.1, §3.1, §5.1, §5.3 (ADR-009 and ADR-010 specifically), §6.6 (the entire Testing Strategy non-applicability section)
+- **External documentation citations** in the new report:
+    - `https://firebase.google.com/docs/crashlytics/ndk-reports` — Firebase Crashlytics NDK official documentation hub
+    - `https://github.com/firebase/firebase-android-sdk/tree/main/firebase-crashlytics-ndk` — open-source SDK module, cited by URL only (no code reproduced)
+- **Repository evidence-gathering commands** executed during the task:
+    - `find` searches for `.blitzyignore`, native/Android source files, test directories, test artifacts, CI/CD pipelines
+    - `grep` searches for Crashlytics/NDK/JNI/minidump/signal-handler tokens
+    - `cat` reads of `README.md`, `package.json`, `.env.example`, `ecosystem.config.js`
+    - `get_source_folder_contents` on the repository root
+    - `get_tech_spec_section` calls for the authoritative sections listed above
+
+### 0.5.2 Explicitly Out of Scope
+
+- **Any modification to existing source files** in `src/` or root. Every existing JS file remains bit-for-bit unchanged.
+- **Any addition of testing infrastructure or test files**. Jest, Mocha, Vitest, Jasmine, Supertest, Istanbul, c8, nyc, Cypress, Playwright, k6, autocannon, and all CI/CD platforms (GitHub Actions, Jenkins, GitLab CI, CircleCI, Travis CI, Buildkite, Azure DevOps) are explicitly excluded by tech spec §6.6.2.1 and the §1.3.2 out-of-scope declaration; introducing any of them would violate the spec.
+- **Any modification to the intentionally-failing `npm test` script** at `package.json:scripts.test`. Per tech spec §6.6.2.3, the `echo "Error: no test specified" && exit 1` placeholder is itself a documented signaling device that test infrastructure is not present.
+- **Any addition of Firebase, Crashlytics, Android, NDK, JNI, Crashpad, Breakpad, libunwindstack, or protobuf packages**. None of `firebase`, `firebase-admin`, `@firebase/*`, `@react-native-firebase/*`, `google-services`, `crashpad`, `breakpad`, `libunwindstack`, or `protobufjs` is a current dependency, and none should be introduced.
+- **Any addition of a native build toolchain** (CMake, Android NDK, JNI, Gradle, Android SDK). The runtime is JavaScript on Node.js ≥18.0.0 per §3.1; no native compilation step exists or should be added.
+- **Any addition of an outbound HTTP/HTTPS client** (e.g., `axios`, `node-fetch`, `got`, `undici`). Tech spec §5.1.1.3 explicitly excludes outbound HTTP/HTTPS calls and §5.1.4 states the system has no vendor-specific external service integrations; adding an upload client would violate this invariant.
+- **Any addition of retry logic** in any form (exponential backoff, jitter, persistent retry queue, scheduled re-upload). Tech spec §5.3.6 ADR-009 explicitly records: "No in-application retry logic — Recovery delegated to PM2 supervisor; no transient dependency to retry."
+- **Any addition of database or persistent storage** for crash artifacts, retry queues, or upload metadata. Tech spec §5.3.6 ADR-010 explicitly records: "No database, cache, or session store — Linear horizontal scaling; statelessness is a positive architectural property."
+- **Any modification to PM2 process management** (`ecosystem.config.js`). PM2's `autorestart` and `max_restarts` already cover Node.js process-level crash recovery (feature F-016); they are not a substitute for Crashlytics NDK and should not be extended to imitate one.
+- **Performance optimizations** unrelated to the documentation deliverable.
+- **Refactoring** of any existing JavaScript file.
+- **Additional tooling** (linters, formatters, type checkers, transpilers) not mentioned in the request.
+- **Future enhancements** (e.g., introducing Sentry, Bugsnag, Rollbar, or any other crash-reporting service) beyond the current analysis request.
+- **Reproduction of copyrighted source code** from `firebase/firebase-android-sdk` or any other public repository in the new report. Only architectural names, component roles, and public URLs are appropriate.
+
+## 0.6 Dependency Inventory
+
+### 0.6.1 Key Private and Public Packages
+
+The exact dependency manifest from `package.json` is reproduced below. Versions are taken **verbatim** from the manifest (semver-prefix preserved) and are confirmed to be unchanged by this task. Because the deliverable is a documentation-only artifact under `blitzy/documentation/`, no Node.js code-path imports any of these dependencies anew, and no new package is introduced.
 
 | Registry | Package Name | Version | Purpose |
 |----------|--------------|---------|---------|
-| npm | express | ^4.21.0 | Web application framework (using v4.x for broader ecosystem compatibility; v5.x optional) |
-| npm | dotenv | ^16.4.5 | Environment variable management from .env files |
-| npm | winston | ^3.17.0 | Structured logging with multiple transports |
-| npm | winston-daily-rotate-file | ^5.0.0 | Log file rotation for Winston |
-| npm | morgan | ^1.10.0 | HTTP request logger middleware for Express |
-| npm | helmet | ^8.0.0 | Security HTTP headers middleware |
-| npm | cors | ^2.8.5 | Cross-Origin Resource Sharing middleware |
-| npm | compression | ^1.7.5 | Response compression middleware |
-
-#### Development Dependencies
-
-| Registry | Package Name | Version | Purpose |
-|----------|--------------|---------|---------|
-| npm | nodemon | ^3.1.7 | Auto-restart server during development |
-
-#### Global Dependencies (for production deployment)
-
-| Registry | Package Name | Version | Purpose |
-|----------|--------------|---------|---------|
-| npm | pm2 | ^5.4.3 | Production process manager with clustering |
-
-#### Dependency Updates
-
-#### New Dependencies to Add
-
-**Production dependencies:**
-- `express@^4.21.0` - Mature, stable Express.js framework with extensive middleware ecosystem
-- `dotenv@^16.4.5` - Industry-standard environment variable management
-- `winston@^3.17.0` - Most popular Node.js logging library with excellent flexibility
-- `winston-daily-rotate-file@^5.0.0` - Automatic log rotation to manage disk space
-- `morgan@^1.10.0` - HTTP request logging middleware that integrates with Winston
-- `helmet@^8.0.0` - Secures Express apps by setting various HTTP headers
-- `cors@^2.8.5` - Enables Cross-Origin Resource Sharing for API access
-- `compression@^1.7.5` - Gzip compression for improved response times
-
-**Development dependencies:**
-- `nodemon@^3.1.7` - Development utility for automatic server restart on file changes
-
-**Global tools:**
-- `pm2@^5.4.3` - Production process manager (installed globally on deployment servers)
-
-#### Dependencies to Update
-- None (project currently has no dependencies)
-
-#### Dependencies to Remove
-- None (project currently has no dependencies)
-
-#### Import/Reference Updates
-
-**Files requiring import updates:**
-
-| File | Imports to Add |
-|------|----------------|
-| `server.js` | `./src/app`, `./src/config`, `./src/utils/logger` |
-| `src/app.js` | `express`, `helmet`, `cors`, `compression`, `morgan`, `./routes`, `./middleware`, `./utils/logger` |
-| `src/routes/index.js` | `express` (Router), `./health.routes`, `./api.routes` |
-| `src/routes/*.js` | `express` (Router) |
-| `src/middleware/errorHandler.js` | `../utils/logger` |
-| `src/middleware/requestLogger.js` | `morgan`, `../utils/logger` |
-| `src/config/index.js` | `dotenv`, `path` |
-| `src/utils/logger.js` | `winston`, `winston-daily-rotate-file`, `path` |
-
-**Import transformation rules:**
-
-Current (native http):
-```javascript
-const http = require('http');
-```
-
-New (Express with dependencies):
-```javascript
-const express = require('express');
-const app = require('./src/app');
-const config = require('./src/config');
-```
-
-Apply to: `server.js`, `src/app.js`, all route and middleware files
-
-## 0.5 Implementation Design
-
-#### Technical Approach
-
-**Primary objectives with implementation approach:**
-
-- **Achieve Express.js integration** by creating a modular application architecture with clear separation between server bootstrapping (`server.js`) and application configuration (`src/app.js`), enabling testability and reusability
-- **Achieve routing capability** by implementing Express Router pattern with feature-based route modules aggregated through an index router, supporting clean URL namespacing
-- **Achieve middleware functionality** by building a layered middleware pipeline that handles security (helmet), logging (morgan), body parsing, compression, CORS, and error handling in proper order
-- **Achieve environment configuration** by using dotenv to load environment-specific variables with validation and sensible defaults, supporting development and production environments
-- **Achieve logging capability** by configuring Winston logger with console transport for development visibility and file transports with rotation for production persistence
-- **Achieve production deployment** by creating PM2 ecosystem configuration with cluster mode for multi-core utilization, automatic restart policies, and environment-specific settings
-
-**Logical implementation flow:**
-
-- **First**, establish the configuration foundation by creating `.env`, `src/config/index.js`, and loading environment variables at application startup
-- **Next**, build the logging infrastructure by creating `src/utils/logger.js` with Winston configuration before any modules need to log
-- **Then**, create the Express application in `src/app.js` with middleware pipeline configuration
-- **Following that**, implement route modules in `src/routes/` with health checks and API endpoints
-- **After routes**, create error handling middleware in `src/middleware/` for centralized error management
-- **Finally**, update `server.js` to bootstrap the Express application with graceful shutdown handling and create PM2 configuration for production deployment
-
-#### Component Impact Analysis
-
-**Direct modifications required:**
-- **server.js**: Complete refactor from native http to Express app consumer with graceful shutdown
-- **package.json**: Update with dependencies, scripts, and corrected entry point
-
-**Indirect impacts and dependencies:**
-- **README.md**: Requires complete rewrite to document new architecture and usage
-- **Git configuration**: Requires `.gitignore` to exclude sensitive files and logs
-
-**New components introduction:**
-
-| Component | Type | Responsibility | Rationale |
-|-----------|------|----------------|-----------|
-| `src/app.js` | Application Factory | Express app setup and middleware configuration | Separation of app config from server bootstrap enables testing |
-| `src/routes/*` | Route Modules | HTTP endpoint definitions | Modular routing enables feature-based organization |
-| `src/middleware/*` | Middleware Functions | Request/response processing | Reusable cross-cutting concerns |
-| `src/config/index.js` | Configuration Module | Environment variable management | Centralized config with validation |
-| `src/utils/logger.js` | Logger Instance | Structured logging | Consistent logging across application |
-| `ecosystem.config.js` | PM2 Configuration | Production process management | Production-grade deployment |
-
-#### Architecture Diagram
-
-```mermaid
-graph TB
-    subgraph "Entry Point"
-        SERVER[server.js]
-    end
-    
-    subgraph "Application Layer"
-        APP[src/app.js]
-    end
-    
-    subgraph "Middleware Pipeline"
-        HELMET[helmet]
-        CORS[cors]
-        COMPRESS[compression]
-        BODYPARSE[body-parser]
-        MORGAN[morgan/requestLogger]
-        ERRORH[errorHandler]
-    end
-    
-    subgraph "Routes"
-        ROUTES[src/routes/index.js]
-        HEALTH[health.routes.js]
-        API[api.routes.js]
-    end
-    
-    subgraph "Configuration"
-        CONFIG[src/config/index.js]
-        ENV[.env]
-    end
-    
-    subgraph "Utilities"
-        LOGGER[src/utils/logger.js]
-    end
-    
-    subgraph "Production"
-        PM2[ecosystem.config.js]
-    end
-    
-    SERVER --> APP
-    SERVER --> CONFIG
-    SERVER --> LOGGER
-    
-    APP --> HELMET
-    HELMET --> CORS
-    CORS --> COMPRESS
-    COMPRESS --> BODYPARSE
-    BODYPARSE --> MORGAN
-    MORGAN --> ROUTES
-    ROUTES --> HEALTH
-    ROUTES --> API
-    APP --> ERRORH
-    
-    CONFIG --> ENV
-    MORGAN --> LOGGER
-    ERRORH --> LOGGER
-    
-    PM2 --> SERVER
-```
-
-#### Critical Implementation Details
-
-**Design patterns to be employed:**
-- **Factory Pattern**: `src/app.js` creates and configures Express application
-- **Module Pattern**: Each route and middleware module exports single responsibility functions
-- **Singleton Pattern**: Logger instance shared across application
-- **Middleware Chain Pattern**: Express middleware pipeline for request processing
-
-**Key algorithms or approaches:**
-- **Environment Loading**: dotenv loads `.env` file before any config access
-- **Middleware Ordering**: Security middleware → Body parsing → Logging → Routes → Error handling
-- **Graceful Shutdown**: SIGTERM/SIGINT handlers for clean process termination
-
-**Integration strategies between components:**
-- Routes import from middleware and utils via relative paths
-- Configuration module provides centralized access to environment variables
-- Logger is imported directly where needed for consistent logging
-
-**Error handling and edge case considerations:**
-- Centralized error handler catches all unhandled errors
-- Async route handlers properly forward errors to Express error middleware
-- Missing environment variables handled with sensible defaults
-- 404 handling for undefined routes
-- Validation of required environment variables at startup
-
-**Performance considerations:**
-- Response compression enabled via compression middleware
-- PM2 cluster mode utilizes all CPU cores
-- Log file rotation prevents disk space exhaustion
-
-**Security considerations:**
-- Helmet middleware sets security headers (CSP, HSTS, etc.)
-- CORS configured for appropriate origins
-- Environment variables keep secrets out of code
-- `.env` files excluded from version control
-
-## 0.6 Scope Boundaries
-
-#### Exhaustively In Scope
-
-**Source code changes:**
-- `server.js` - Refactor to Express server bootstrap
-- `src/app.js` - Create Express application factory
-- `src/routes/*.js` - Create all route modules
-- `src/middleware/*.js` - Create all middleware modules
-- `src/config/*.js` - Create configuration modules
-- `src/utils/*.js` - Create utility modules (logger)
-
-**Configuration updates:**
-- `package.json` - Dependencies, scripts, metadata
-- `.env` - Development environment variables
-- `.env.example` - Environment variables template
-- `ecosystem.config.js` - PM2 production configuration
-- `.gitignore` - Git exclusion rules
-
-**Documentation updates:**
-- `README.md` - Complete project documentation
-
-**Build/deployment:**
-- `ecosystem.config.js` - PM2 ecosystem configuration
-- npm scripts for start, dev, and production modes
-
-**Directory structure creation:**
-- `src/` - Source code directory
-- `src/routes/` - Route modules
-- `src/middleware/` - Middleware modules
-- `src/config/` - Configuration modules
-- `src/utils/` - Utility modules
-- `logs/` - Log file directory
-
-#### Explicitly Out of Scope
-
-**Database integration:**
-- No database connection or ORM setup
-- No data persistence layer
-- No database migration system
-
-**Authentication and authorization:**
-- No user authentication system
-- No JWT or session management
-- No role-based access control
-
-**Testing infrastructure:**
-- No unit test setup (Jest, Mocha)
-- No integration test framework
-- No test coverage configuration
-- No CI/CD test pipeline
-
-**API documentation:**
-- No Swagger/OpenAPI specification
-- No API documentation generation
-- No Postman collection
-
-**Advanced deployment:**
-- No Docker containerization
-- No Kubernetes manifests
-- No cloud-specific deployment configurations (AWS, GCP, Azure)
-- No reverse proxy configuration (Nginx, HAProxy)
-
-**Additional features not mentioned:**
-- No rate limiting implementation
-- No request validation (Joi, express-validator)
-- No caching layer (Redis)
-- No WebSocket support
-- No GraphQL implementation
-- No TypeScript conversion
-
-**Performance optimizations beyond requirements:**
-- No APM integration (New Relic, DataDog)
-- No custom performance monitoring
-- No load testing configuration
-
-**Refactoring unrelated to core objectives:**
-- No code splitting beyond Express modularization
-- No microservices architecture
-
-**Future enhancements not part of current request:**
-- No versioned API endpoints (v1, v2)
-- No internationalization (i18n)
-- No feature flags system
-
-**Items explicitly excluded by user instructions:**
-- None specified by user
-
-## 0.7 Execution Parameters
-
-#### Special Execution Instructions
-
-**Process-specific requirements:**
-- Code follows Express.js v4.x conventions for maximum ecosystem compatibility
-- CommonJS module system used (matching existing project style)
-- All middleware properly ordered in pipeline
-- Graceful shutdown must be implemented for PM2 zero-downtime reloads
-
-**Tools and platforms:**
-- **npm**: Package management and script execution
-- **Node.js 18+**: Runtime environment (minimum version for modern Express)
-- **PM2**: Production process manager (installed globally on production servers)
-- **nodemon**: Development auto-restart utility
-
-**Quality and style requirements:**
-- Consistent code formatting
-- Clear, descriptive variable and function names
-- JSDoc comments for exported functions
-- Error messages should be informative but not expose internals
-
-**npm scripts to implement:**
-```json
-{
-  "scripts": {
-    "start": "node server.js",
-    "dev": "nodemon server.js",
-    "pm2:start": "pm2 start ecosystem.config.js",
-    "pm2:stop": "pm2 stop ecosystem.config.js",
-    "pm2:restart": "pm2 restart ecosystem.config.js",
-    "pm2:logs": "pm2 logs"
-  }
-}
-```
-
-**Deployment considerations:**
-- PM2 should be installed globally on production servers
-- Environment variables should be set via PM2 ecosystem config in production
-- Log rotation configured to prevent disk exhaustion
-- Health endpoint available for load balancer checks
-
-#### Constraints and Boundaries
-
-**Technical constraints:**
-- Must use CommonJS (`require`/`module.exports`) to match existing project
-- Must maintain backward compatibility with GET / endpoint returning "Hello, World!"
-- Port should default to 3000 if not specified in environment
-- Node.js version 18 or higher required
-
-**Process constraints:**
-- Install dependencies with npm (not yarn or pnpm) to maintain consistency
-- Do not modify or delete package-lock.json during development
-- All new directories must be created before files are added to them
-
-**Output constraints:**
-- Logs should be JSON formatted in production for parsing
-- Console logs should be human-readable in development
-- Error responses should not expose stack traces in production
-
-**Compatibility requirements:**
-- Express 4.x chosen for broad middleware ecosystem compatibility
-- Can upgrade to Express 5.x if user explicitly requests modern features
-- All middleware must be compatible with chosen Express version
-
-**Environment variable requirements:**
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| PORT | No | 3000 | Server port number |
-| NODE_ENV | No | development | Environment identifier |
-| LOG_LEVEL | No | info | Winston log level |
-
-## 0.8 Rules
-
-#### Task-Specific Rules and Requirements
-
-**Module System:**
-- Use CommonJS module syntax (`require`/`module.exports`) throughout
-- Do not mix CommonJS and ES Modules in the same project
-
-**File Organization:**
-- All source code must reside in `src/` directory
-- Entry point `server.js` remains at project root
-- Configuration files (ecosystem.config.js, .env) remain at project root
-
-**Express Application Patterns:**
-- Separate Express app creation from server listening
-- Mount all routes through the main router in `src/routes/index.js`
-- Apply error-handling middleware last in the middleware chain
-- Use `express.Router()` for modular route definitions
-
-**Middleware Ordering (Mandatory):**
-1. Security headers (helmet)
-2. CORS configuration
-3. Compression
-4. Body parsing (express.json, express.urlencoded)
-5. Request logging (morgan)
-6. Application routes
-7. 404 handler
-8. Error handler
-
-**Logging Standards:**
-- Use Winston logger instance from `src/utils/logger.js`
-- Never use `console.log` in production code
-- Log levels: error, warn, info, http, debug
-- Include timestamp in all log entries
-- Separate error logs into dedicated file
-
-**Environment Configuration:**
-- Load dotenv at the very start of application entry
-- Validate required environment variables at startup
-- Provide sensible defaults for optional variables
-- Never commit `.env` files to version control
-
-**Error Handling:**
-- All async route handlers must catch and forward errors
-- Centralized error handler must log all errors
-- Production errors must not expose stack traces to clients
-- Development errors should include full details
-
-**Security Practices:**
-- Apply helmet middleware with secure defaults
-- Configure CORS appropriately (not wildcard * in production)
-- Keep sensitive data in environment variables
-- Validate all user input at route handlers
-
-**PM2 Configuration:**
-- Use cluster mode in production
-- Configure proper restart strategies
-- Set appropriate memory limits
-- Define environment-specific configurations
-
-**Code Quality:**
-- Consistent 2-space indentation
-- Use meaningful variable names
-- Add JSDoc comments for exported functions
-- Keep functions focused and single-purpose
-
-**Documentation Requirements:**
-- README must include all npm scripts
-- README must document all environment variables
-- README must include project structure overview
-- README must include getting started instructions
+| npm | express | ^4.21.0 | Web framework — provides the HTTP application factory and middleware chain (F-001) |
+| npm | helmet | ^8.0.0 | Security headers middleware — stage 1 of the 8-stage pipeline (F-004) |
+| npm | cors | ^2.8.5 | Cross-origin resource sharing middleware — stage 2 of the pipeline (F-005) |
+| npm | compression | ^1.7.5 | gzip/deflate response compression — stage 3 of the pipeline (F-006) |
+| npm | dotenv | ^16.4.5 | Environment-variable loader from `.env` file (F-014) |
+| npm | morgan | ^1.10.0 | HTTP access logger; adapted to Winston via `logger.stream.write` (F-008) |
+| npm | winston | ^3.17.0 | Structured logger with 5 custom levels; singleton in `src/utils/logger.js` (F-015) |
+| npm | winston-daily-rotate-file | ^5.0.0 | Daily-rotating file transports for Winston (F-015) |
+| npm | nodemon | ^3.1.7 | Development-only auto-reload (devDependencies) (F-017) |
+
+Runtime constraint per `package.json:engines.node`: **Node.js ≥ 18.0.0** (CommonJS modules).
+
+Crashlytics / NDK / Firebase / Android related packages present in the repository: **none**. The following packages are explicitly **not** present (verified by reading `package.json` and `package-lock.json`):
+
+- `firebase`, `firebase-admin`, `@firebase/*`, `@react-native-firebase/*` — Firebase SDKs
+- `google-services` — Google Services plugin
+- `crashpad`, `breakpad`, `libunwindstack` — native crash-capture libraries
+- `protobufjs`, `google-protobuf` — protobuf encoders typically used for crash payload serialization
+- `axios`, `node-fetch`, `got`, `undici`, `superagent` — outbound HTTP clients (any of which would be required to perform a crash report upload)
+- `jest`, `mocha`, `vitest`, `jasmine`, `supertest`, `istanbul`, `c8`, `nyc`, `cypress`, `playwright`, `k6`, `autocannon` — testing or coverage frameworks (any of which would be required to measure test coverage)
+
+### 0.6.2 Dependency Updates
+
+- **New dependencies to add**: **None.** The documentation-only deliverable requires no new npm package.
+- **Dependencies to update**: **None.** Existing semver-prefixed versions remain unchanged: `express ^4.21.0`, `helmet ^8.0.0`, `cors ^2.8.5`, `compression ^1.7.5`, `dotenv ^16.4.5`, `morgan ^1.10.0`, `winston ^3.17.0`, `winston-daily-rotate-file ^5.0.0`, `nodemon ^3.1.7`.
+- **Dependencies to remove**: **None.**
+- **Import/Reference updates**:
+    - Files requiring import updates: **none**. The new Markdown report is not imported by any JavaScript file; no existing JavaScript file is modified.
+    - Import transformation rules: **not applicable** — there are no transformations.
+
+In summary, this task introduces **zero dependency changes**. The 9 declared packages (8 production + 1 development) plus the 141 transitive packages resolved in `package-lock.json` are preserved exactly as-is. The intentional zero-vulnerability baseline reported in tech spec §1.2 (validated KPI: 0 vulnerabilities per `npm audit`) is preserved by definition.
+
+## 0.7 Rules
+
+### 0.7.1 User-Specified Project Rules
+
+The user input explicitly provided an empty list of implementation rules: `[]`. There are therefore **no explicit project-level rules** supplied by the user.
+
+### 0.7.2 Implicit Rules Derived from Prompt and Specification
+
+In the absence of explicit user rules, the following implicit rules govern the deliverable and the downstream code-generation work. Each is grounded either in the section prompt, the user's stated request, or a cited tech-spec invariant.
+
+- **R1 — Citation Discipline**: Every architectural claim about Firebase Crashlytics NDK in the deliverable must cite `https://firebase.google.com/docs/crashlytics/ndk-reports` or `https://github.com/firebase/firebase-android-sdk/tree/main/firebase-crashlytics-ndk` by URL. Every claim about the assigned repository must cite a specific file path (and, where natural, a line range, heading, or key path).
+- **R2 — No Fabrication**: The new analysis report must not invent file paths, function signatures, code excerpts, coverage percentages, or behavioral details for assets that do not exist in the assigned repository. Statements about canonical Crashlytics NDK behavior must be limited to component names and roles that are publicly documented.
+- **R3 — Scope-Mismatch Transparency**: The new report must lead with the verified scope-mismatch finding (the user requested an analysis of subject matter that does not exist in this repository). The mismatch must not be obscured inside a long preamble or appendix.
+- **R4 — No Source-Code Changes**: This task is documentation-only. No existing file in `src/`, the repository root, or `blitzy/documentation/` may be modified, renamed, or deleted. The only file system mutation is the creation of `blitzy/documentation/crashlytics-ndk-analysis.md`.
+- **R5 — Honor `.blitzyignore`**: A repository-wide search confirmed zero `.blitzyignore` files exist, so no path patterns must be skipped during evidence gathering. If a `.blitzyignore` is added to the repository in the future, its patterns must be honored on subsequent passes.
+- **R6 — Honor Architectural Invariants**: The deliverable must never propose changes that violate the following invariants, all of which are foundational to the existing system:
+    - Tech spec §5.1.1.3 — no outbound HTTP/HTTPS calls; no third-party API clients
+    - Tech spec §5.3.6 ADR-009 — no in-application retry logic (recovery delegated to PM2)
+    - Tech spec §5.3.6 ADR-010 — no database, cache, or session store
+    - Tech spec §1.3.2 / §6.6 — testing infrastructure (Jest, Mocha, Vitest, etc.) is out of scope
+    - Tech spec §3.1 — single language is JavaScript; ESM, TypeScript, Babel, Deno, Bun are excluded
+- **R7 — CommonJS Modules Only**: Any supporting script that would be added in connection with this task (none expected) must use CommonJS (`require`/`module.exports`) per §3.1. ECMAScript Modules (`import`/`export`) and TypeScript syntax are not permitted.
+- **R8 — Preserve Architectural Boundaries**: The 8-stage middleware ordering (ADR-002), the Application Factory boundary (ADR-001), the four-trigger graceful-shutdown funnel (ADR-004), the frozen configuration object (ADR-003), and the Winston singleton must remain unmodified. This task neither extends nor reorders them.
+- **R9 — Match Existing Markdown Conventions**: The new report should follow the same Markdown style as the two existing files in `blitzy/documentation/` — H1 for the document title, H2 for major sections, H3 for subsections, fenced code blocks for commands, Markdown tables for tabular data.
+- **R10 — No Copyrighted Code Reproduction**: Only architectural names, component roles, and public URLs may be drawn from `firebase/firebase-android-sdk`. Verbatim function bodies, header definitions, or substantial code excerpts must not be reproduced in the deliverable.
+
+## 0.8 Special Instructions
+
+### 0.8.1 Special Execution Instructions
+
+- **Documentation-only execution**: this task produces exactly **one** new file (`blitzy/documentation/crashlytics-ndk-analysis.md`) and modifies **zero** existing files. No build step, no deployment step, no service restart is required to land the deliverable.
+- **No testing required and none should be added**: per tech spec §6.6 and the §1.3.2 out-of-scope declaration, automated testing is excluded from this codebase. The deliverable explicitly **must not** introduce Jest, Mocha, Vitest, Supertest, or any test runner. The intentionally-failing `npm test` script at `package.json:scripts.test` must remain as-is.
+- **No deployment or release**: the deliverable is a Markdown documentation artifact. There is no version bump (`package.json:version` stays at `1.0.0`), no CHANGELOG update (no CHANGELOG exists), no PM2 reload, and no production rollout step.
+- **No external service activation**: the report **describes** what a Crashlytics NDK integration would entail, but it does **not** activate one. No Firebase project, no Google Service Account, no NDK build, and no Android Gradle plugin is provisioned by this task.
+- **Tools and platforms specifically excluded**: Firebase CLI, Google Cloud SDK, Android Studio, Gradle, CMake, Android NDK, JDK, Kotlin, Java — none of these is needed for the deliverable and none should be introduced. The toolchain used is exclusively the environment's existing Node.js ≥ 18.0.0 (only for reading the existing repository state) plus Markdown authoring.
+- **Quality and style requirements**:
+    - Match the existing Markdown style of `blitzy/documentation/Project Guide.md` and `blitzy/documentation/Technical Specifications.md` (heading hierarchy, table formatting, code-fence usage).
+    - Every paragraph anchored in evidence must begin with or contain a citation (`[path:locator]` or canonical URL).
+    - The opening section of the report must surface the scope mismatch within the first paragraph.
+- **Code review and approval requirements**: no automated CI exists in this repository (verified — no `.github/workflows/`, no `.gitlab-ci.yml`, no `Jenkinsfile`), so the deliverable is subject only to human review of the Markdown content. The reviewer should verify that every architectural claim is URL-cited and every repository claim is path-cited.
+
+### 0.8.2 Constraints and Boundaries
+
+- **Technical constraints**:
+    - Single language: **JavaScript only** (§3.1). The deliverable being Markdown is unaffected, but downstream agents must not write supporting code in TypeScript, Python, Java, Kotlin, C, or C++.
+    - Module system: **CommonJS only** (§3.1). The deliverable does not include code, so this constraint is informational for any subsequent task.
+    - Runtime: **Node.js ≥ 18.0.0** per `package.json:engines.node`.
+    - Operating system: per tech spec §1.2 the system targets POSIX-style environments where SIGTERM/SIGINT are deliverable; the deliverable does not touch this.
+- **Process constraints**:
+    - Do **not** open a PR that modifies any file other than `blitzy/documentation/crashlytics-ndk-analysis.md`.
+    - Do **not** modify `.gitignore` or the `logs/` directory layout.
+    - Do **not** introduce a `package.json` version bump.
+    - Do **not** invoke `npm install`, `npm update`, `npm audit fix`, or any package-altering command as part of producing the deliverable.
+    - Do **not** start the server (`npm start`, `pm2 start`, `nodemon`) as part of producing the deliverable — there is no runtime behavior to verify.
+- **Output constraints**:
+    - The deliverable must be a **single Markdown file** at the exact path `blitzy/documentation/crashlytics-ndk-analysis.md`.
+    - The deliverable must be **self-contained**: any reader should be able to act on it without needing to read the entire tech spec, though it must cite the tech spec for authoritative grounding.
+    - The deliverable must **never reproduce copyrighted source code** from `firebase/firebase-android-sdk` or other public projects; only names, roles, and URLs.
+    - The deliverable **must not** make claims about specific coverage percentages, file counts, or function counts in canonical Crashlytics NDK; those numbers vary by SDK version and any fixed claim risks inaccuracy. The report should instead direct the reader to the cited URLs for current detail.
+- **Timeline or dependency constraints**: none. There is no deadline expressed in the user input, and the deliverable has no upstream blocker (it depends only on access to the assigned repository, which is already established).
+- **Compatibility requirements**:
+    - The deliverable must be readable by any standard Markdown renderer (CommonMark / GitHub Flavored Markdown).
+    - The deliverable must not require any external Markdown extension (no Mermaid plugin is required, though Mermaid blocks are permissible since GitHub renders them natively).
+    - The deliverable must not break any existing rendering of `blitzy/documentation/` files (it is additive, not modificatory).
 
 ## 0.9 References
 
-#### Repository Files Analyzed
+### 0.9.1 Citation Discipline
 
-| File Path | Analysis Purpose | Key Findings |
-|-----------|------------------|--------------|
-| `server.js` | Current implementation review | Basic HTTP server using native `http` module, listens on port 3000, returns "Hello, World!" |
-| `package.json` | Dependency and configuration analysis | No dependencies, main entry point incorrectly set to index.js, version 1.0.0 |
-| `README.md` | Documentation review | Contains "test project for backprop integration. Do not touch!" warning |
-| `package-lock.json` | Lock file analysis | Empty/minimal, will be regenerated after dependency installation |
-| Root directory (`/`) | Project structure analysis | Flat structure with only 4 files at root level |
+Every claim in this Agent Action Plan about the existing system has been grounded by inline reference to either a repository file path or an authoritative Technical Specifications section heading. Claims about canonical Crashlytics NDK architecture (made only by way of forward reference, since none of that subject matter exists in this codebase) are explicitly directed to public Firebase documentation URLs and are not asserted from any local source. No claim in this AAP has been left as `[inferred — no direct source]`; every fact is either path-cited or URL-cited.
 
-#### Folders Searched
+### 0.9.2 Repository Files Inspected
 
-| Folder Path | Search Purpose | Contents Found |
-|-------------|----------------|----------------|
-| `/` (root) | Complete repository structure | server.js, package.json, package-lock.json, README.md |
+The following twenty files comprise the complete inventory of the assigned repository (excluding `.git/` and `node_modules/`). Each was inspected read-only during the discovery phases. Their roles and citation-relevant findings are summarized in Section 0.4.1.
 
-#### External Research Sources
+| File | Disposition |
+|------|-------------|
+| `server.js` | Read-only; HTTP bootstrap and Node.js process lifecycle |
+| `src/app.js` | Read-only; Express Application Factory and 8-stage middleware pipeline |
+| `src/config/index.js` | Read-only; environment-variable loader |
+| `src/config/logger.config.js` | Read-only; Winston configuration |
+| `src/middleware/index.js` | Read-only; middleware barrel |
+| `src/middleware/errorHandler.js` | Read-only; centralized Express error handler |
+| `src/middleware/requestLogger.js` | Read-only; Morgan-to-Winston adapter |
+| `src/routes/index.js` | Read-only; route aggregator |
+| `src/routes/api.routes.js` | Read-only; `GET /` Hello World route |
+| `src/routes/health.routes.js` | Read-only; health check routes |
+| `src/utils/logger.js` | Read-only; Winston singleton with daily rotation |
+| `ecosystem.config.js` | Read-only; PM2 cluster mode and restart policy |
+| `package.json` | Read-only; npm manifest and intentional `test` placeholder |
+| `package-lock.json` | Read-only; resolved dependency lockfile |
+| `.env.example` | Read-only; documented env-var template |
+| `.gitignore` | Read-only; VCS ignore patterns |
+| `README.md` | Read-only; primary user guide |
+| `blitzy/documentation/Project Guide.md` | Read-only; project narrative |
+| `blitzy/documentation/Technical Specifications.md` | Read-only; authoritative tech spec |
+| `logs/.gitkeep` | Read-only; placeholder for log directory |
 
-**Express.js Best Practices:**
-- DEV Community: Best Practices for Structuring an Express.js Project (February 2025)
-- LogRocket Blog: Organizing your Express.js project structure for better productivity (June 2024)
-- Treblle: How to structure an Express.js REST API with best practices
-- GeeksforGeeks: Structure my Application in Express.js (October 2025)
+### 0.9.3 Technical Specification Sections Consulted
 
-**PM2 Deployment Configuration:**
-- PM2 Official Documentation: Ecosystem File (pm2.keymetrics.io)
-- PM2 Official Documentation: Environment Variables
-- PM2 Official Documentation: Deployment
-- DEV Community: How to Configure PM2 the right way (November 2022)
-- Medium: Deploying a Node.js Project with PM2 in Production Mode (September 2024)
+The following sections of `blitzy/documentation/Technical Specifications.md` were retrieved and consulted via the `get_tech_spec_section` tool to ground the AAP's claims about the codebase's architectural invariants.
 
-**Winston Logger Best Practices:**
-- Better Stack Community: A Complete Guide to Winston Logging in Node.js
-- GitHub: winstonjs/winston - Official documentation
-- Stackify: Winston Logger Ultimate Tutorial: Best Practices (April 2024)
-- SitePoint: Logging Made Easy: A Beginner's Guide to Winston in Node.js (March 2024)
+| Section | Authoritative Use in This AAP |
+|---------|--------------------------------|
+| §1.1 Executive Summary | Establishes the project as `hello_world` v1.0.0, an Express.js migration with no external service dependencies |
+| §1.2 System Overview | Enumerates the 12 components and the 8-stage middleware pipeline; documents zero-vulnerability and 100%-compile validated KPIs |
+| §1.3 Scope | Defines in-scope and out-of-scope; **§1.3.2** explicitly excludes Testing, API Documentation, Containerization, Reverse Proxy, Rate Limiting, Caching, WebSockets, TypeScript, APM, persistence, and authentication |
+| §2.1 Feature Catalog | Enumerates 18 features F-001 through F-018; confirms no Crashlytics, NDK, or upload feature exists |
+| §3.1 Programming Languages | Confirms JavaScript-only / Node.js ≥18.0.0 / CommonJS; excludes ESM, TypeScript, Babel, Deno, Bun |
+| §5.1 High-Level Architecture | **§5.1.1.3** explicitly excludes "Outbound HTTP/HTTPS calls (no third-party API clients)"; **§5.1.4** confirms no vendor-specific external service integrations |
+| §5.3 Technical Decisions | **§5.3.6 ADR-009** "No in-application retry logic — Recovery delegated to PM2 supervisor; no transient dependency to retry"; **§5.3.6 ADR-010** "No database, cache, or session store" |
+| §6.6 Testing Strategy | **§6.6.2.1** excludes all testing frameworks and CI/CD platforms; **§6.6.2.2** verifies absence of test artifacts; **§6.6.2.3** confirms `npm test` is intentionally `exit 1`; **§6.6.4** identifies the Application Factory (ADR-001) as the future testing seam; **§6.6.5** lists Load Testing (1.5h, Task #5) and Security Audit (1.0h, Task #6) as future tasks |
 
-**dotenv Environment Configuration:**
-- GitHub: motdotla/dotenv - Official repository
-- npm: dotenv package documentation
-- Medium: Managing Environment Variables in Node.js Using the dotenv Package (September 2024)
-- Stack Abuse: Managing Environment Variables in Node.js with dotenv (August 2023)
+### 0.9.4 Repository Search Log
 
-**Express.js Version Information:**
-- npm: express package - Latest version 5.2.1 (confirmed)
-- Express.js Blog: Express@5.1.0 Now the Default on npm (March 2025)
-- GitHub: expressjs/express releases
+A complete record of every search command executed during discovery. The zero-result outcomes are themselves evidence that the requested subject matter does not exist in the assigned repository.
 
-#### Attachments Provided
+| # | Tool | Target | Purpose | Result |
+|---|------|--------|---------|--------|
+| 1 | `bash` (`find -name '.blitzyignore'`) | repository tree | Confirm there are no ignore patterns to honor | 0 matches |
+| 2 | `bash` (`ls -la`) | repository root | Inventory top-level entries | 6 files + 3 dirs (`blitzy/`, `src/`, `logs/`); `.git/` ignored |
+| 3 | `bash` (`find` for native/Android files) | repository tree | Search for `*.c`, `*.cpp`, `*.h`, `*.hpp`, `*.java`, `*.kt`, `*.gradle`, `CMakeLists.txt`, `AndroidManifest.xml`, `*.aar`, `*.so`, `Android.bp`, `Android.mk` | 0 matches |
+| 4 | `bash` (`find` for test directories) | repository tree | Search for `__tests__/`, `tests/`, `test/`, `spec/`, `specs/` | 0 matches |
+| 5 | `bash` (`find` for test artifacts) | repository tree | Search for `*.test.js`, `*.spec.js`, `jest.config.*`, `vitest.config.*`, `.mocharc*` | 0 matches |
+| 6 | `bash` (`grep` for Crashlytics tokens) | all `*.js`, `*.json`, `*.md` outside `node_modules/`, `.git/`, `package-lock.json` | Search for `firebase`, `crashlytics`, `crashpad`, `breakpad`, `libunwind`, `sigaction`, `sigsegv`, `sigabrt`, `JNIEXPORT` | 0 matches outside `blitzy/documentation/Technical Specifications.md` (which only references them in tech-spec narrative, not implementation) |
+| 7 | `bash` (`find` for CI/CD) | repository tree | Search for `.github/`, `.gitlab-ci.yml`, `Jenkinsfile` | 0 matches |
+| 8 | `bash` (`find` by extension) | repository tree | Inventory by extension | 12 `.js`, 3 `.md`, 2 `.json`, 1 `.gitkeep`, 1 `.gitignore`, 1 `.example` |
+| 9 | `bash` (`cat` + `python3 -c`) | `package.json` | Extract name, version, engines, scripts, dependencies, devDependencies | `hello_world` v1.0.0, Node ≥18.0.0, 7 scripts (incl. failing `test`), 8 prod deps, 1 dev dep |
+| 10 | `bash` (`cat`) | `.env.example`, `ecosystem.config.js` | Confirm documented env vars and PM2 configuration | Only `PORT`, `NODE_ENV`, `LOG_LEVEL`; PM2 cluster mode |
+| 11 | `get_source_folder_contents` | repository root (`""`) | List direct children and summaries | Confirms inventory above |
+| 12 | `get_tech_spec_section` | §1.1 Executive Summary | Authoritative project summary | Retrieved |
+| 13 | `get_tech_spec_section` | §1.2 System Overview | Component inventory and 8-stage pipeline | Retrieved |
+| 14 | `get_tech_spec_section` | §1.3 Scope | In-scope and out-of-scope boundaries | Retrieved |
+| 15 | `get_tech_spec_section` | §2.1 Feature Catalog | All 18 features F-001 through F-018 | Retrieved |
+| 16 | `get_tech_spec_section` | §3.1 Programming Languages | JavaScript-only / CommonJS constraints | Retrieved |
+| 17 | `get_tech_spec_section` | §5.1 High-Level Architecture | Excluded outbound HTTP and external integrations | Retrieved |
+| 18 | `get_tech_spec_section` | §5.3 Technical Decisions | ADR-001 through ADR-010, especially ADR-009 and ADR-010 | Retrieved |
+| 19 | `get_tech_spec_section` | §6.6 Testing Strategy | Verified absence of test artifacts; non-applicability matrix | Retrieved |
+| 20 | `web_search` | "Firebase Crashlytics NDK signal handler minidump architecture" | External research for canonical architecture | No results in environment |
+| 21 | `web_search` | "firebase crashlytics ndk crashpad signal handler" | External research | No results |
+| 22 | `web_search` | "firebase-android-sdk crashlytics ndk github" | External research | No results |
+| 23 | `web_search` | "Crashlytics Android NDK native crash reporting how it works" | External research | No results |
+| 24 | `web_search` | "firebase crashlytics ndk documentation" | External research | No results |
 
-No attachments were provided by the user for this task.
+### 0.9.5 External Documentation Cited by the Forthcoming Deliverable
 
-#### Figma Screens Provided
+The new `blitzy/documentation/crashlytics-ndk-analysis.md` report — whose architectural content is sourced exclusively from public Firebase documentation rather than from the assigned codebase (which contains none of that subject matter) — will cite the following canonical URLs:
 
-No Figma screens or URLs were provided by the user for this task.
+| URL | Role in the Deliverable |
+|-----|--------------------------|
+| `https://firebase.google.com/docs/crashlytics/ndk-reports` | Authoritative Firebase Crashlytics NDK documentation hub — signal handler installation, minidump generation pipeline, on-device persistence, symbolication |
+| `https://github.com/firebase/firebase-android-sdk` | Open-source `firebase-android-sdk` mono-repo |
+| `https://github.com/firebase/firebase-android-sdk/tree/main/firebase-crashlytics-ndk` | Open-source `firebase-crashlytics-ndk` module — referenced by URL only; no code reproduced |
+| `https://github.com/firebase/firebase-android-sdk/tree/main/firebase-crashlytics` | Open-source `firebase-crashlytics` module containing the upload subsystem — referenced by URL only |
+
+### 0.9.6 Attachments
+
+**None.** The user input explicitly states "No attachments found for this project." No PDFs, spreadsheets, screenshots, or other binary artifacts accompanied the request.
+
+### 0.9.7 Figma References
+
+**None.** The user input contains no Figma URLs, no frame names, and no design references. The Design System Alignment Protocol is consequently **not applicable** to this task.
 

@@ -6,20 +6,17 @@
  *
  * HTTPS is opt-in. By default the server speaks plain HTTP and TLS
  * termination is delegated to an upstream proxy, load balancer, or ingress
- * controller. With `HTTPS_ENABLED=true` the process terminates TLS itself,
- * reading the PEM key and certificate named by `HTTPS_KEY_PATH` and
- * `HTTPS_CERT_PATH`: configuration loading fails when either path is missing,
- * and an unreadable file fails the boot, each logging a structured error and
- * exiting with code 1.
+ * controller. With `HTTPS_ENABLED=true` the process terminates TLS itself
+ * using the PEM key and certificate named by `HTTPS_KEY_PATH` and
+ * `HTTPS_CERT_PATH`. A path missing at configuration load, or an unreadable
+ * file, fails the boot.
  *
- * Shutdown is graceful. SIGTERM, SIGINT, an uncaught exception, or an
- * unhandled promise rejection stops the server accepting connections and exits
- * 0 once in-flight requests finish; connections still open after
- * SHUTDOWN_TIMEOUT ms are abandoned with an error entry and exit code 1.
+ * Shutdown is graceful on SIGTERM, SIGINT, uncaught exceptions and unhandled
+ * promise rejections — see `gracefulShutdown` for the exit codes.
  *
  * The module exports the server instance — an `http.Server`, or an
- * `https.Server` when TLS is enabled — for callers that need to `listen`,
- * `close`, query `address()`, or read `listening`.
+ * `https.Server` when TLS is enabled — for callers that need to `close` it,
+ * query `address()`, or read `listening`.
  *
  * @module server
  * @requires dotenv
@@ -173,8 +170,9 @@ server.on('error', (error) => {
  *
  * Stops accepting connections and lets in-flight requests finish, then exits
  * 0. Connections still open after SHUTDOWN_TIMEOUT ms are abandoned with an
- * error entry and exit code 1. Called while a shutdown is already running, it
- * logs a warning and returns.
+ * error entry and exit code 1; a `server.close` error logs its message and
+ * stack and exits 1. Called while a shutdown is already running, it logs a
+ * warning and returns.
  *
  * @param {string} signal - Cause of the shutdown: 'SIGTERM', 'SIGINT',
  *   'uncaughtException', or 'unhandledRejection'.

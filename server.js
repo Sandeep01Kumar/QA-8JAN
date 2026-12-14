@@ -8,8 +8,8 @@
  * termination is delegated to an upstream proxy, load balancer, or ingress
  * controller. With `HTTPS_ENABLED=true` the process terminates TLS itself
  * using the PEM key and certificate named by `HTTPS_KEY_PATH` and
- * `HTTPS_CERT_PATH`. A path missing at configuration load, or an unreadable
- * file, fails the boot.
+ * `HTTPS_CERT_PATH`. A path missing at configuration load, a file that cannot
+ * be read, or PEM material that cannot be parsed fails the boot.
  *
  * Shutdown is graceful on SIGTERM, SIGINT, uncaught exceptions and unhandled
  * promise rejections — see `gracefulShutdown` for the exit codes.
@@ -93,8 +93,8 @@ let isShuttingDown = false;
  * Builds the server that serves the Express app.
  *
  * TLS material is read synchronously because it is needed once, before the
- * listener accepts connections, and an unreadable key or certificate is a
- * fatal boot error.
+ * listener accepts connections, and a key or certificate that cannot be read
+ * or parsed is a fatal boot error.
  *
  * @returns {{ server: (http.Server|https.Server), protocol: ('http'|'https') }}
  *   The server to listen with, and the scheme it serves.
@@ -104,23 +104,24 @@ function createServer() {
     return { server: http.createServer(app), protocol: 'http' };
   }
 
-  let tlsOptions;
+  const { keyPath, certPath } = config.https;
+
   try {
-    tlsOptions = {
-      key: fs.readFileSync(config.https.keyPath),
-      cert: fs.readFileSync(config.https.certPath)
+    const tlsOptions = {
+      key: fs.readFileSync(keyPath),
+      cert: fs.readFileSync(certPath)
     };
+
+    return { server: https.createServer(tlsOptions, app), protocol: 'https' };
   } catch (err) {
     exitFatally('Failed to read TLS key/cert files', {
-      keyPath: config.https.keyPath,
-      certPath: config.https.certPath,
+      keyPath,
+      certPath,
       error: err.message,
       code: err.code,
       pid: process.pid
     });
   }
-
-  return { server: https.createServer(tlsOptions, app), protocol: 'https' };
 }
 
 const { server, protocol } = createServer();

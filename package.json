@@ -32,6 +32,9 @@
   "devDependencies": {
     "nodemon": "^3.1.7"
   },
+  "overrides": {
+    "qs": "^6.17.2"
+  },
   "author": "hxu",
   "license": "MIT"
 }

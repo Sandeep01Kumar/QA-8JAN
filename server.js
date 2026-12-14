@@ -47,9 +47,9 @@ const logger = require('./src/utils/logger');
 /**
  * Logs an error entry and terminates the process with exit code 1.
  *
- * Every unrecoverable boot or listen failure exits here, so PM2 and
- * orchestrators see a single non-zero exit and log consumers see one error
- * entry carrying the fields that identify the failure.
+ * Every fatal boot or listen failure routed through this helper exits here,
+ * so PM2 and orchestrators see a single non-zero exit and log consumers see
+ * one error entry carrying the fields that identify the failure.
  *
  * @param {string} message - Message naming the failure.
  * @param {Object} fields - Structured fields describing the failure.
@@ -87,7 +87,7 @@ const PORT = config.port;
 const SHUTDOWN_TIMEOUT = 30000;
 
 /** Whether this process terminates TLS instead of delegating it upstream. */
-const httpsEnabled = config.https !== undefined && config.https.enabled === true;
+const httpsEnabled = config.https && config.https.enabled === true;
 
 /** Set once a shutdown starts, so later signals are ignored. */
 let isShuttingDown = false;
